@@ -1450,3 +1450,20 @@ Consultar `specs/README.md`, escoger una unidad de arquitectura base y autorizar
   - **NO EJECUTADO:** `lintDebug`, Compose instrumentado y verificación visual en launcher/splash; la corrección se validó por compilación `aapt2`, pruebas JVM y contratos estructurales.
 - **Riesgos y pendientes:** el aspecto final del splash depende del fabricante/OEM; el logotipo completo queda dentro de `66×78dp` en el adaptive icon y `159×188dp` en el splash, pero requiere confirmación visual en dispositivo antes de release. No se ejecutó commit, push, merge, ramas, tags, firma ni despliegue.
 - **Reversibilidad:** revertir `nexum_icon_foreground.xml`, `splash_icon.xml`, `AppBrandingContractTest.kt` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.
+
+## 77. Evidencia — Fix `[NewApi]` de Splash Screen con `values-v31` (2026-11-30)
+- **Mandato y diagnóstico:** humano reportó 3 errores `lint [NewApi]` por declarar atributos de API 31 en `values/themes.xml` con `minSdk = 26`. Se aprobó separar el splash en `values-v31`, ejecutar `lintDebug`, `testDebugUnitTest` y `git diff --check`, sin commit ni push.
+- **Cambios ejecutados:**
+  - `app/src/main/res/values/themes.xml`: eliminados `android:windowSplashScreenBackground`, `android:windowSplashScreenAnimatedIcon` y `android:windowSplashScreenIconBackgroundColor`; conservado `parent="android:Theme.Material.Light.NoActionBar"` y añadido `android:windowBackground="@color/black"` para evitar destello blanco en API 26–30.
+  - `app/src/main/res/values-v31/themes.xml`: nuevo recurso con el mismo parent, `android:windowBackground` y los tres atributos `windowSplashScreen*` apuntando a `@color/black` y `@drawable/splash_icon`. Se duplicó `windowBackground` porque un estilo calificado reemplaza, no fusiona, la definición base.
+  - `AppBrandingContractTest.kt`: `temaConfiguraSplashConLogoNexum` ahora lee `values-v31/themes.xml`; nuevo test `temaBaseNoDeclaraAtributosSplashSinCalificador` verifica que `values/themes.xml` no contenga `windowSplashScreen` y que ambos estilos conserven el mismo parent.
+  - `V603KeystoreCredentialStorageTest.kt`: ajuste mínimo no funcional en la aserción de inyección de `AppContainer`, sustituyendo una cadena literal dependiente de `\n` por la regex `constructor\\(\\s+tokenStorage: TokenStorage`, agnóstica a CRLF. No se modificó código productivo de Keystore ni sesión.
+- **Entorno:** Windows 11 · PowerShell 5.1 · Gradle wrapper 9.5.0 con configuration cache · Android Studio JBR · Kotlin 2.2.10 · AGP 9.3.3 · JUnit 4 · lint SARIF/HTML · sin dispositivo/emulador autorizado.
+- **Resultados de validación reales:**
+  - `.\gradlew.bat lintDebug --console=plain` → primer intento tras mover los atributos **BUILD SUCCESSFUL in 7m 5s**; repetido sobre el estado final **BUILD SUCCESSFUL in 1m 51s**. SARIF final: sin hallazgos `NewApi` ni `windowSplashScreen`.
+  - `.\gradlew.bat testDebugUnitTest --console=plain` → primer intento **FAILED**: 496 tests, 1 fallo en `V603KeystoreCredentialStorageTest.kt:87` por comparación literal de saltos de línea; segundo intento **FAILED** por regex sin `\\(`; tercer intento **BUILD SUCCESSFUL in 58s**.
+  - Agregación XML final: **68 suites, 496 tests, 0 fallos, 0 errores, 0 omitidos**.
+  - `git diff --check` → `exit=0`, sin errores de whitespace; solo avisos `LF will be replaced by CRLF`.
+  - **NO EJECUTADO:** Compose instrumentado y verificación visual en dispositivo; lint sí quedó ejecutado sobre el estado final.
+- **Riesgos y pendientes:** el archivo `values-v31` califica el estilo completo, por lo que cualquier item base futuro debe replicarse allí; la apariencia del splash sigue dependiendo del OEM. No se ejecutó commit, push, merge, ramas, tags, firma ni despliegue.
+- **Reversibilidad:** revertir `values/themes.xml`, `values-v31/themes.xml`, `AppBrandingContractTest.kt`, `V603KeystoreCredentialStorageTest.kt` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.
