@@ -84,7 +84,7 @@ class V603KeystoreCredentialStorageTest {
         assertTrue(source.contains("constructor(context: Context)"))
         assertTrue(source.contains("SharedTokenStorage.install(this)"))
         assertTrue(source.contains("SharedCredentialStorage.install(this)"))
-        assertTrue(source.contains("constructor(\n        tokenStorage: TokenStorage"))
+        assertTrue(Regex("constructor\\(\\s+tokenStorage: TokenStorage").containsMatchIn(source))
     }
 
     @Test

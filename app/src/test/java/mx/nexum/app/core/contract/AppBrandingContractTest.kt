@@ -43,7 +43,7 @@ class AppBrandingContractTest {
 
     @Test
     fun temaConfiguraSplashConLogoNexum() {
-        val theme = source("app/src/main/res/values/themes.xml")
+        val theme = source("app/src/main/res/values-v31/themes.xml")
         val splash = source("app/src/main/res/drawable/splash_icon.xml")
 
         assertTrue(theme.contains("android:windowSplashScreenBackground"))
@@ -62,6 +62,18 @@ class AppBrandingContractTest {
         assertEquals("fill", bitmapGravity)
         assertFalse(theme.contains("ic_launcher_foreground"))
         assertFalse(splash.contains("ic_launcher_foreground"))
+    }
+
+    @Test
+    fun temaBaseNoDeclaraAtributosSplashSinCalificador() {
+        val baseTheme = source("app/src/main/res/values/themes.xml")
+        val v31Theme = source("app/src/main/res/values-v31/themes.xml")
+
+        assertTrue(baseTheme.contains("parent=\"android:Theme.Material.Light.NoActionBar\""))
+        assertTrue(baseTheme.contains("android:windowBackground"))
+        assertTrue(baseTheme.contains("@color/black"))
+        assertFalse(baseTheme.contains("windowSplashScreen"))
+        assertTrue(v31Theme.contains("parent=\"android:Theme.Material.Light.NoActionBar\""))
     }
 
     @Test
