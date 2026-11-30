@@ -45,8 +45,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Dependency Review (SCA)
-        if: github.event_name == 'pull_request' && github.event.repository.private == false
+        if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@v4
+
       - name: Run Android Lint (Static Security & Quality Gate)
         run: ./gradlew lintDebug
 
