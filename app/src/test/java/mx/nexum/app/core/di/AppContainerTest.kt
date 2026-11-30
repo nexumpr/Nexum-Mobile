@@ -110,5 +110,10 @@ class AppContainerTest {
         val cache1 = defaultContainer.cacheManager
         val cache2 = defaultContainer.cacheManager
         assertEquals(cache1, cache2)
+
+        val demoSession1 = defaultContainer.demoSession
+        val demoSession2 = defaultContainer.demoSession
+        assertNotNull(demoSession1)
+        assertEquals(demoSession1, demoSession2)
     }
 }

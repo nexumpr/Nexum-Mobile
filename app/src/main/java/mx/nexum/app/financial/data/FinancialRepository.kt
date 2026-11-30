@@ -1,10 +1,13 @@
 package mx.nexum.app.financial.data
 
 import kotlinx.coroutines.CancellationException
+import mx.nexum.app.core.network.formatApiErrorDetail
+import mx.nexum.app.core.network.parseApiErrorDetail
 import mx.nexum.app.auth.data.AuthError
 import mx.nexum.app.auth.data.AuthErrorKind
 import mx.nexum.app.auth.data.AuthResult
 import mx.nexum.app.auth.data.TokenStorage
+import mx.nexum.app.financial.data.dto.AcceptedDto
 import mx.nexum.app.financial.data.dto.BootstrapResponse
 import mx.nexum.app.financial.data.dto.BudgetReplaceItemDto
 import mx.nexum.app.financial.data.dto.BudgetReplaceRequest
@@ -34,6 +37,7 @@ import mx.nexum.app.financial.data.dto.FrequencyDto
 import mx.nexum.app.financial.data.dto.GoalAllocationDto
 import mx.nexum.app.financial.data.dto.GoalDto
 import mx.nexum.app.financial.data.dto.GoalOleada2Dto
+import mx.nexum.app.financial.data.dto.GoalPatch
 import mx.nexum.app.financial.data.dto.HealthDto
 import mx.nexum.app.financial.data.dto.IncomeDto
 import mx.nexum.app.financial.data.dto.MovementDto
@@ -77,6 +81,8 @@ import mx.nexum.app.financial.data.dto.UserProfileDto
 import mx.nexum.app.financial.data.dto.VoiceParseRequest
 import mx.nexum.app.financial.data.dto.VoiceParseResponse
 import mx.nexum.app.financial.data.network.FinancialApiService
+import java.net.SocketTimeoutException
+import java.util.Locale
 import java.util.UUID
 
 interface FinancialRepository {
@@ -100,6 +106,13 @@ interface FinancialRepository {
     suspend fun getGoals(status: String? = null, page: Int? = null, limit: Int? = null): AuthResult<List<GoalDto>>
     suspend fun createGoal(request: CreateGoalRequest): AuthResult<CreateGoalResponse>
     suspend fun getGoalDetail(goalId: String): AuthResult<GoalDto>
+    suspend fun updateGoal(
+        goalId: String,
+        patch: GoalPatch,
+        ifMatch: String? = null
+    ): AuthResult<GoalOleada2Dto> = AuthResult.Failure(
+        AuthError(AuthErrorKind.UNKNOWN, "Actualización de meta no disponible en esta implementación.")
+    )
     suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse>
     suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse>
 
@@ -130,6 +143,7 @@ interface FinancialRepository {
 
     // Oleada 3 Methods (E020, E026, E037, E042–E051)
     suspend fun getUserExport(limit: Int? = null, cursor: String? = null): AuthResult<UserExportResponse>
+    suspend fun getUserExportAll(limit: Int? = null): AuthResult<UserExportResponse> = getUserExport(limit, null)
     suspend fun getFinancialSummaryOleada3(period: String? = null): AuthResult<FinancialSummaryOleada3Dto>
     suspend fun recordRecurringPaymentPaymentOleada3(recurringPaymentId: String, paidAt: String, amount: String, currency: String = "MXN", idempotencyKey: String? = null): AuthResult<MovementOleada2Dto>
     suspend fun deleteGoalOleada3(goalId: String): AuthResult<Unit>
@@ -156,6 +170,9 @@ interface FinancialRepository {
     suspend fun getNotifications(limit: Int? = null, cursor: String? = null, isRead: Boolean? = null, type: String? = null): AuthResult<PageOfNotificationResponse>
     suspend fun markNotificationRead(notificationId: String): AuthResult<NotificationDto>
     suspend fun markAllNotificationsRead(): AuthResult<Unit>
+    suspend fun markAllNotificationsReadAccepted(): AuthResult<AcceptedDto> = AuthResult.Failure(
+        AuthError(AuthErrorKind.UNKNOWN, "Operación no disponible en esta implementación.")
+    )
     suspend fun getReminders(limit: Int? = null, cursor: String? = null, active: Boolean? = null): AuthResult<PageOfReminderResponse>
     suspend fun createReminder(title: String, dueAt: String, timezone: String = "America/Mexico_City", frequency: String? = null, idempotencyKey: String? = null): AuthResult<ReminderDto>
     suspend fun updateReminder(reminderId: String, ifMatch: String, title: String? = null, dueAt: String? = null, active: Boolean? = null, frequency: String? = null): AuthResult<ReminderDto>
@@ -169,20 +186,105 @@ interface FinancialRepository {
         @Suppress("unused")
         fun create(
             api: FinancialApiService,
-            tokenStorage: TokenStorage
-        ): FinancialRepository = FinancialRepositoryImpl(api, tokenStorage)
+            tokenStorage: TokenStorage,
+            onAccountDeletionCleanup: suspend () -> Unit = {}
+        ): FinancialRepository = FinancialRepositoryImpl(api, tokenStorage, onAccountDeletionCleanup)
     }
 }
 
 @Suppress("unused")
 class FinancialRepositoryImpl(
     private val api: FinancialApiService,
-    private val tokenStorage: TokenStorage
+    private val tokenStorage: TokenStorage,
+    private val onAccountDeletionCleanup: suspend () -> Unit = {}
 ) : FinancialRepository {
+
+    private fun authHeader(): String = "Bearer ${tokenStorage.current()?.accessToken ?: ""}"
+
+    private fun buildETag(headerValue: String?, version: Int?): String? {
+        val header = headerValue?.takeIf { it.isNotBlank() }
+        if (header != null) {
+            return if (header.startsWith("\"") && header.endsWith("\"")) header else "\"$header\""
+        }
+        return version?.let { "\"v$it\"" }
+    }
+
+    private fun <T> retrofit2.Response<T>.etag(versionOf: (T) -> Int?): String? =
+        buildETag(headers()["ETag"], body()?.let(versionOf))
+
+    private fun <T> responseResult(
+        response: retrofit2.Response<T>,
+        errorMessage: String
+    ): AuthResult<T> {
+        if (response.code() == 412) {
+            return AuthResult.Failure(
+                AuthError(
+                    kind = AuthErrorKind.CONFLICT,
+                    message = "El recurso cambió en el servidor. Recarga los datos antes de reintentar.",
+                    retryable = false,
+                    statusCode = 412
+                )
+            )
+        }
+        val body = response.body()
+        if (response.isSuccessful && body != null) return AuthResult.Success(body)
+        if (response.isSuccessful && response.code() == 204) {
+            @Suppress("UNCHECKED_CAST")
+            return AuthResult.Success(Unit as T)
+        }
+        return AuthResult.Failure(
+            AuthError(
+                kind = AuthErrorKind.UNKNOWN,
+                message = errorMessage,
+                retryable = response.code() >= 500,
+                statusCode = response.code()
+            )
+        )
+    }
+
+    private fun missingETag(): AuthResult<Nothing> = AuthResult.Failure(
+        AuthError(
+            kind = AuthErrorKind.CONFLICT,
+            message = "No se obtuvo ETag del recurso. Recarga los datos antes de reintentar.",
+            retryable = false
+        )
+    )
+
+    private suspend fun resolveIfMatch(
+        supplied: String?,
+        reload: suspend () -> String?
+    ): String? = supplied?.takeIf { it.isNotBlank() } ?: reload()
+
+    private suspend fun <T> withConflictReload(
+        reload: suspend () -> Unit,
+        block: suspend () -> AuthResult<T>
+    ): AuthResult<T> {
+        val result = block()
+        if (result is AuthResult.Failure && result.error.kind == AuthErrorKind.CONFLICT) {
+            try {
+                reload()
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (_: Throwable) {
+            }
+            return AuthResult.Failure(
+                result.error.copy(
+                    message = "El recurso cambió en el servidor. Se recargó el estado; revisa los datos antes de reintentar."
+                )
+            )
+        }
+        return result
+    }
+
+    private fun validBudgetETag(value: String?, period: String): Boolean {
+        if (value == null) return false
+        val prefix = "\"b$period-"
+        return value.startsWith(prefix) && value.endsWith("\"") && value.length > prefix.length + 1
+    }
 
     override suspend fun getCategories(locale: String?): AuthResult<List<CategoryDto>> =
         try {
-            val categories = api.getCategories(locale)
+            val categories = api.getCategories(locale).items
             AuthResult.Success(categories)
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
@@ -190,7 +292,7 @@ class FinancialRepositoryImpl(
 
     override suspend fun getFrequencies(context: String?): AuthResult<List<FrequencyDto>> =
         try {
-            val frequencies = api.getFrequencies(context)
+            val frequencies = api.getFrequencies(context).items
             AuthResult.Success(frequencies)
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
@@ -208,21 +310,24 @@ class FinancialRepositoryImpl(
 
     override suspend fun getIncome(): AuthResult<IncomeDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getIncome("Bearer $token")
-            AuthResult.Success(response)
+            responseResult(api.getIncome(authHeader()), "Error al consultar el ingreso.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun updateIncome(amount: Double, frequency: String): AuthResult<IncomeDto> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val request = UpdateIncomeRequest(amount, frequency)
-            val response = api.updateIncome("Bearer $token", request)
-            AuthResult.Success(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getIncome() }
+        ) {
+            try {
+                val ifMatch = api.getIncome(authHeader()).etag { it.version }
+                    ?: return@withConflictReload missingETag()
+                val formattedAmount = String.format(Locale.US, "%.2f", amount)
+                val request = UpdateIncomeRequest(amount = formattedAmount, frequency = frequency)
+                responseResult(api.updateIncome(authHeader(), ifMatch, request), "Error al actualizar el ingreso.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun getFinancialSummary(): AuthResult<FinancialSummaryResponse> =
@@ -261,29 +366,36 @@ class FinancialRepositoryImpl(
 
     override suspend fun getMovementDetail(movementId: String): AuthResult<MovementDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getMovementDetail("Bearer $token", movementId)
-            AuthResult.Success(response)
+            responseResult(api.getMovementDetail(authHeader(), movementId), "Error al consultar el movimiento.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun updateMovement(movementId: String, request: UpdateMovementRequest): AuthResult<MovementDto> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.updateMovement("Bearer $token", movementId, request)
-            AuthResult.Success(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getMovementDetail(movementId) }
+        ) {
+            try {
+                val ifMatch = api.getMovementDetail(authHeader(), movementId).etag { it.version }
+                    ?: return@withConflictReload missingETag()
+                responseResult(api.updateMovement(authHeader(), ifMatch, movementId, request), "Error al actualizar el movimiento.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun deleteMovement(movementId: String, ifMatch: String?): AuthResult<Unit> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deleteMovement("Bearer $token", movementId, ifMatch)
-            AuthResult.Success(Unit)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getMovementDetail(movementId) }
+        ) {
+            try {
+                val resolved = resolveIfMatch(ifMatch) {
+                    api.getMovementDetail(authHeader(), movementId).etag { it.version }
+                } ?: return@withConflictReload missingETag()
+                responseResult(api.deleteMovement(authHeader(), movementId, resolved), "Error al eliminar el movimiento.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun getRecurringPayments(active: Boolean?, page: Int?, limit: Int?): AuthResult<List<RecurringPaymentDto>> =
@@ -306,27 +418,36 @@ class FinancialRepositoryImpl(
 
     override suspend fun getRecurringPaymentDetail(recurringPaymentId: String): AuthResult<RecurringPaymentDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getRecurringPaymentDetail("Bearer $token", recurringPaymentId)
-            AuthResult.Success(response)
+            responseResult(
+                api.getRecurringPaymentDetail(authHeader(), recurringPaymentId),
+                "Error al consultar el pago recurrente."
+            )
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun updateRecurringPayment(recurringPaymentId: String, request: UpdateRecurringPaymentRequest): AuthResult<RecurringPaymentDto> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.updateRecurringPayment("Bearer $token", recurringPaymentId, request)
-            AuthResult.Success(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getRecurringPaymentDetail(recurringPaymentId) }
+        ) {
+            try {
+                val ifMatch = api.getRecurringPaymentDetail(authHeader(), recurringPaymentId).etag { it.version }
+                    ?: return@withConflictReload missingETag()
+                responseResult(
+                    api.updateRecurringPayment(authHeader(), ifMatch, recurringPaymentId, request),
+                    "Error al actualizar el pago recurrente."
+                )
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun deleteRecurringPayment(recurringPaymentId: String): AuthResult<Unit> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deleteRecurringPayment("Bearer $token", recurringPaymentId)
-            AuthResult.Success(Unit)
+            responseResult(
+                api.deleteRecurringPayment(authHeader(), recurringPaymentId),
+                "Error al eliminar el pago recurrente."
+            )
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -361,11 +482,23 @@ class FinancialRepositoryImpl(
 
     override suspend fun getGoalDetail(goalId: String): AuthResult<GoalDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getGoalDetail("Bearer $token", goalId)
-            AuthResult.Success(response)
+            responseResult(api.getGoalDetail(authHeader(), goalId), "Error al consultar la meta.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun updateGoal(goalId: String, patch: GoalPatch, ifMatch: String?): AuthResult<GoalOleada2Dto> =
+        withConflictReload(
+            reload = { getGoalDetail(goalId) }
+        ) {
+            try {
+                val resolved = resolveIfMatch(ifMatch) {
+                    api.getGoalDetail(authHeader(), goalId).etag { it.version }
+                } ?: return@withConflictReload missingETag()
+                responseResult(api.updateGoal(authHeader(), resolved, goalId, patch), "Error al actualizar la meta.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse> =
@@ -390,21 +523,24 @@ class FinancialRepositoryImpl(
 
     override suspend fun getUserProfile(): AuthResult<UserProfileDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getUserProfile("Bearer $token")
-            AuthResult.Success(response)
+            responseResult(api.getUserProfile(authHeader()), "Error al consultar el perfil.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun updateProfile(displayName: String, ifMatch: String?): AuthResult<UserProfileDto> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val request = UpdateProfileRequest(displayName)
-            val response = api.updateProfile("Bearer $token", ifMatch, request)
-            AuthResult.Success(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getUserProfile() }
+        ) {
+            try {
+                val resolved = resolveIfMatch(ifMatch) {
+                    api.getUserProfile(authHeader()).etag { it.version }
+                } ?: return@withConflictReload missingETag()
+                val request = UpdateProfileRequest(displayName)
+                responseResult(api.updateProfile(authHeader(), resolved, request), "Error al actualizar el perfil.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun getCurrentPrivacyNotice(locale: String?): AuthResult<PrivacyNoticeDto> =
@@ -437,26 +573,29 @@ class FinancialRepositoryImpl(
 
     override suspend fun getPreferences(): AuthResult<PreferencesDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getPreferences("Bearer $token")
-            AuthResult.Success(response)
+            responseResult(api.getPreferences(authHeader()), "Error al consultar las preferencias.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun updatePreferences(language: String?, timezone: String?, ifMatch: String?): AuthResult<PreferencesDto> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val request = UpdatePreferencesRequest(locale = language, timezone = timezone)
-            val response = api.updatePreferences("Bearer $token", ifMatch, request)
-            AuthResult.Success(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getPreferences() }
+        ) {
+            try {
+                val resolved = resolveIfMatch(ifMatch) {
+                    api.getPreferences(authHeader()).etag { it.version }
+                } ?: return@withConflictReload missingETag()
+                val request = UpdatePreferencesRequest(locale = language, timezone = timezone)
+                responseResult(api.updatePreferences(authHeader(), resolved, request), "Error al actualizar las preferencias.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun getFaq(locale: String?): AuthResult<List<FaqItemDto>> =
         try {
-            val response = api.getFaq(locale)
+            val response = api.getFaq(locale).items
             AuthResult.Success(response)
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
@@ -464,24 +603,50 @@ class FinancialRepositoryImpl(
 
     override suspend fun getEducationTips(locale: String?): AuthResult<List<EducationTipDto>> =
         try {
-            val response = api.getEducationTips(locale)
+            val response = api.getEducationTips(locale).items
             AuthResult.Success(response)
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     // Oleada 2 Implementation (E014, E027–E041)
-    override suspend fun deleteAccount(currentPassword: String): AuthResult<DeleteAccountResponse> =
+    override suspend fun deleteAccount(currentPassword: String): AuthResult<DeleteAccountResponse> {
+        var result: AuthResult<DeleteAccountResponse>? = null
+        var shouldPurge = false
         try {
             val token = tokenStorage.current()?.accessToken ?: ""
             val request = DeleteAccountRequest(confirmation = "DELETE_MY_ACCOUNT", currentPassword = currentPassword)
             val response = api.deleteAccount("Bearer $token", request)
-            tokenStorage.clear()
-            AuthResult.Success(response)
+            result = if (response.status == "scheduled") {
+                shouldPurge = true
+                AuthResult.Success(response)
+            } else {
+                AuthResult.Failure(
+                    AuthError(
+                        kind = AuthErrorKind.UNKNOWN,
+                        message = "La respuesta de eliminación no confirma status 'scheduled'.",
+                        retryable = false
+                    )
+                )
+            }
+        } catch (error: CancellationException) {
+            throw error
         } catch (error: Throwable) {
-            tokenStorage.clear()
-            AuthResult.Failure(error.toFinancialError())
+            if (error is SocketTimeoutException) shouldPurge = true
+            result = AuthResult.Failure(error.toFinancialError())
+        } finally {
+            if (shouldPurge) {
+                try {
+                    onAccountDeletionCleanup()
+                } finally {
+                    tokenStorage.clear()
+                }
+            }
         }
+        return result ?: AuthResult.Failure(
+            AuthError(AuthErrorKind.UNKNOWN, "No se pudo completar la eliminación de cuenta.", retryable = false)
+        )
+    }
 
     override suspend fun getMovementsOleada2(limit: Int?, cursor: String?, type: String?, from: String?, to: String?): AuthResult<List<MovementOleada2Dto>> =
         try {
@@ -504,9 +669,7 @@ class FinancialRepositoryImpl(
 
     override suspend fun deleteMovementOleada2(movementId: String): AuthResult<Unit> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deleteMovementOleada2("Bearer $token", movementId)
-            AuthResult.Success(Unit)
+            responseResult(api.deleteMovementOleada2(authHeader(), movementId), "Error al eliminar el movimiento.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -541,9 +704,10 @@ class FinancialRepositoryImpl(
 
     override suspend fun deleteRecurringPaymentOleada2(recurringPaymentId: String): AuthResult<Unit> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deleteRecurringPaymentOleada2("Bearer $token", recurringPaymentId)
-            AuthResult.Success(Unit)
+            responseResult(
+                api.deleteRecurringPaymentOleada2(authHeader(), recurringPaymentId),
+                "Error al eliminar el pago recurrente."
+            )
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -570,9 +734,42 @@ class FinancialRepositoryImpl(
     // Oleada 3 Implementation (E020, E026, E037, E042–E051)
     override suspend fun getUserExport(limit: Int?, cursor: String?): AuthResult<UserExportResponse> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getUserExport("Bearer $token", limit, cursor)
-            AuthResult.Success(response)
+            AuthResult.Success(api.getUserExport(authHeader(), limit, cursor))
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun getUserExportAll(limit: Int?): AuthResult<UserExportResponse> =
+        try {
+            var cursor: String? = null
+            val visitedCursors = mutableSetOf<String>()
+            var aggregate: UserExportResponse? = null
+            while (true) {
+                val page = when (val result = getUserExport(limit, cursor)) {
+                    is AuthResult.Success -> result.data
+                    is AuthResult.Failure -> return result
+                }
+                aggregate = if (aggregate == null) {
+                    page
+                } else {
+                    aggregate.copy(
+                        movements = aggregate.movements + page.movements.orEmpty(),
+                        goals = aggregate.goals + page.goals.orEmpty(),
+                        consents = aggregate.consents + page.consents.orEmpty(),
+                        contributions = aggregate.contributions.orEmpty() + page.contributions.orEmpty(),
+                        budgets = aggregate.budgets.orEmpty() + page.budgets.orEmpty(),
+                        recurringPayments = aggregate.recurringPayments.orEmpty() + page.recurringPayments.orEmpty(),
+                        notifications = aggregate.notifications.orEmpty() + page.notifications.orEmpty(),
+                        reminders = aggregate.reminders.orEmpty() + page.reminders.orEmpty(),
+                        pushDevices = aggregate.pushDevices.orEmpty() + page.pushDevices.orEmpty(),
+                        nextCursor = page.nextCursor
+                    )
+                }
+                val next = page.nextCursor
+                if (next == null || !visitedCursors.add(next)) break
+                cursor = next
+            }
+            AuthResult.Success(requireNotNull(aggregate).copy(nextCursor = null))
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -599,9 +796,7 @@ class FinancialRepositoryImpl(
 
     override suspend fun deleteGoalOleada3(goalId: String): AuthResult<Unit> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deleteGoalOleada3("Bearer $token", goalId)
-            AuthResult.Success(Unit)
+            responseResult(api.deleteGoalOleada3(authHeader(), goalId), "Error al eliminar la meta.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -656,35 +851,69 @@ class FinancialRepositoryImpl(
             AuthResult.Failure(error.toFinancialError())
         }
 
-    override suspend fun getBudgets(limit: Int?, cursor: String?, period: String?): AuthResult<Pair<PageOfBudgetResponse, String?>> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getBudgets("Bearer $token", limit, cursor, period)
-            val body = response.body()
-            val etag = response.headers()["ETag"]
-            if (response.isSuccessful && body != null) {
-                AuthResult.Success(Pair(body, etag))
+    override suspend fun getBudgets(limit: Int?, cursor: String?, period: String?): AuthResult<Pair<PageOfBudgetResponse, String?>> {
+        return try {
+            val response = api.getBudgets(authHeader(), limit, cursor, period)
+            if (response.code() == 412) {
+                AuthResult.Failure(
+                    AuthError(AuthErrorKind.CONFLICT, "El recurso cambió en el servidor.", retryable = false, statusCode = 412)
+                )
             } else {
-                AuthResult.Failure(AuthError(AuthErrorKind.UNKNOWN, "Error al consultar presupuestos.", retryable = true))
+                val body = response.body()
+                val etag = response.headers()["ETag"]?.let { buildETag(it, null) }
+                if (response.isSuccessful && body != null) {
+                    AuthResult.Success(Pair(body, etag))
+                } else {
+                    AuthResult.Failure(
+                        AuthError(
+                            kind = AuthErrorKind.UNKNOWN,
+                            message = "Error al consultar presupuestos.",
+                            retryable = response.code() >= 500,
+                            statusCode = response.code()
+                        )
+                    )
+                }
             }
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
+    }
 
     override suspend fun replaceBudgets(period: String, currency: String, budgets: List<BudgetReplaceItemDto>, ifMatch: String): AuthResult<Pair<PageOfBudgetResponse, String?>> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val request = BudgetReplaceRequest(period, currency, budgets)
-            val response = api.replaceBudgets("Bearer $token", ifMatch, request)
-            val body = response.body()
-            val etag = response.headers()["ETag"]
-            if (response.isSuccessful && body != null) {
-                AuthResult.Success(Pair(body, etag))
-            } else {
-                AuthResult.Failure(AuthError(AuthErrorKind.UNKNOWN, "Error al guardar presupuestos.", retryable = true))
+        withConflictReload(
+            reload = { getBudgets(period = period) }
+        ) {
+            try {
+                val resolved = if (validBudgetETag(ifMatch, period)) {
+                    ifMatch
+                } else {
+                    val reloaded = api.getBudgets(authHeader(), period = period)
+                    val header = reloaded.headers()["ETag"]
+                    if (!reloaded.isSuccessful || header == null) return@withConflictReload missingETag()
+                    buildETag(header, null) ?: return@withConflictReload missingETag()
+                }
+                val request = BudgetReplaceRequest(period, currency, budgets)
+                val response = api.replaceBudgets(authHeader(), resolved, request)
+                if (response.code() == 412) return@withConflictReload AuthResult.Failure(
+                    AuthError(AuthErrorKind.CONFLICT, "El recurso cambió en el servidor.", retryable = false, statusCode = 412)
+                )
+                val body = response.body()
+                val etag = response.headers()["ETag"]?.let { buildETag(it, null) }
+                if (response.isSuccessful && body != null) {
+                    AuthResult.Success(Pair(body, etag))
+                } else {
+                    AuthResult.Failure(
+                        AuthError(
+                            kind = AuthErrorKind.UNKNOWN,
+                            message = "Error al guardar presupuestos.",
+                            retryable = response.code() >= 500,
+                            statusCode = response.code()
+                        )
+                    )
+                }
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
             }
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun getBudgetUsage(period: String?): AuthResult<PageOfBudgetUsageResponse> =
@@ -754,20 +983,26 @@ class FinancialRepositoryImpl(
 
     override suspend fun getNotificationPreferences(): AuthResult<NotificationPreferencesDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getNotificationPreferences("Bearer $token")
-            AuthResult.Success(response)
+            responseResult(api.getNotificationPreferences(authHeader()), "Error al consultar preferencias de notificación.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest, ifMatch: String?): AuthResult<NotificationPreferencesDto> =
-        try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.updateNotificationPreferences("Bearer $token", ifMatch, request)
-            AuthResult.Success(response)
-        } catch (error: Throwable) {
-            AuthResult.Failure(error.toFinancialError())
+        withConflictReload(
+            reload = { getNotificationPreferences() }
+        ) {
+            try {
+                val resolved = resolveIfMatch(ifMatch) {
+                    api.getNotificationPreferences(authHeader()).etag { it.version }
+                } ?: return@withConflictReload missingETag()
+                responseResult(
+                    api.updateNotificationPreferences(authHeader(), resolved, request),
+                    "Error al actualizar preferencias de notificación."
+                )
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun registerPushToken(token: String, deviceLabel: String, idempotencyKey: String?): AuthResult<PushDeviceResponse> =
@@ -783,9 +1018,10 @@ class FinancialRepositoryImpl(
 
     override suspend fun deletePushToken(deviceRegistrationId: String): AuthResult<Unit> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deletePushToken("Bearer $token", deviceRegistrationId)
-            AuthResult.Success(Unit)
+            responseResult(
+                api.deletePushToken(authHeader(), deviceRegistrationId),
+                "Error al eliminar el token push."
+            )
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -809,10 +1045,17 @@ class FinancialRepositoryImpl(
         }
 
     override suspend fun markAllNotificationsRead(): AuthResult<Unit> =
+        when (val result = markAllNotificationsReadAccepted()) {
+            is AuthResult.Success -> AuthResult.Success(Unit)
+            is AuthResult.Failure -> result
+        }
+
+    override suspend fun markAllNotificationsReadAccepted(): AuthResult<AcceptedDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.markAllNotificationsRead("Bearer $token")
-            AuthResult.Success(Unit)
+            responseResult(
+                api.markAllNotificationsRead(authHeader()),
+                "Error al marcar todas las notificaciones como leídas."
+            )
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -849,9 +1092,7 @@ class FinancialRepositoryImpl(
 
     override suspend fun deleteReminder(reminderId: String): AuthResult<Unit> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            api.deleteReminder("Bearer $token", reminderId)
-            AuthResult.Success(Unit)
+            responseResult(api.deleteReminder(authHeader(), reminderId), "Error al eliminar el recordatorio.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -894,14 +1135,25 @@ class FinancialRepositoryImpl(
     private fun Throwable.toFinancialError(): AuthError = when (this) {
         is CancellationException -> throw this
         is retrofit2.HttpException -> {
-            val errorBody = response()?.errorBody()?.string()
-            val errorMessage = try {
-                val json = com.google.gson.JsonParser.parseString(errorBody).asJsonObject
-                json.getAsJsonObject("error")?.get("message")?.asString ?: "Error del servidor (${code()})"
-            } catch (_: Exception) {
-                "Error HTTP ${code()}: ${message()}"
+            if (code() == 412) {
+                AuthError(
+                    kind = AuthErrorKind.CONFLICT,
+                    message = "El recurso cambió en el servidor. Recarga los datos antes de reintentar.",
+                    retryable = false,
+                    statusCode = 412
+                )
+            } else {
+                val errorBody = response()?.errorBody()?.string()
+                val detail = parseApiErrorDetail(json = errorBody)
+                val errorMessage = formatApiErrorDetail(detail)
+                    ?: "Error del servidor (${code()})"
+                val kind = if (code() == 400 || code() == 422) {
+                    AuthErrorKind.VALIDATION
+                } else {
+                    AuthErrorKind.UNKNOWN
+                }
+                AuthError(kind, errorMessage, retryable = code() >= 500, statusCode = code())
             }
-            AuthError(AuthErrorKind.UNKNOWN, errorMessage, retryable = code() >= 500)
         }
         else -> AuthError(AuthErrorKind.UNKNOWN, "Error de red: ${localizedMessage ?: "desconocido"}", retryable = true)
     }

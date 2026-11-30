@@ -53,6 +53,7 @@ object PermissionFallbackHandler {
  */
 object PrivacyPolicyConfig {
     const val OFFICIAL_PRIVACY_URL = "https://nexumpr.github.io/nexum-privacidad/"
+    const val DELETE_ACCOUNT_INFO_URL = "https://nexumpr.github.io/nexum-privacidad/eliminar-cuenta/"
 
     /**
      * Valida que la URL de privacidad cumpla estrictamente con transporte seguro TLS/HTTPS.

@@ -2,6 +2,7 @@ package mx.nexum.app.financial.ui
 
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
+import mx.nexum.app.auth.data.AuthRepository
 import mx.nexum.app.auth.data.AuthResult
 import mx.nexum.app.auth.data.SharedTokenStorage
 import mx.nexum.app.auth.data.TokenStorage
@@ -10,17 +11,21 @@ import mx.nexum.app.core.mvi.UiEffect
 import mx.nexum.app.core.mvi.UiIntent
 import mx.nexum.app.core.mvi.UiState
 import mx.nexum.app.financial.data.FinancialRepository
+import mx.nexum.app.financial.data.dto.DeleteAccountResponse
 
 data class SettingsUiState(
     val currentPassword: String = "",
     val newPassword: String = "",
     val confirmPassword: String = "",
     val isDarkTheme: Boolean = true,
+    val demoBootstrapEnabled: Boolean = false,
     val demoScope: String = "sandbox",
+    val demoActive: Boolean = false,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val isLoggedOut: Boolean = false,
+    val showLogoutDialog: Boolean = false,
     val showDeleteAccountDialog: Boolean = false,
     val deleteAccountPassword: String = "",
     val deleteAccountConfirmationText: String = "",
@@ -35,6 +40,9 @@ sealed interface SettingsIntent : UiIntent {
     data object SubmitChangePassword : SettingsIntent
     data object OpenPrivacy : SettingsIntent
     data object OpenHelp : SettingsIntent
+    data object OpenDemo : SettingsIntent
+    data class SetDemoActive(val active: Boolean) : SettingsIntent
+    data object OpenReminders : SettingsIntent
     data object OpenExport : SettingsIntent
     data object NavigateToActiveSessions : SettingsIntent
     data object ShowDeleteAccountDialog : SettingsIntent
@@ -42,6 +50,9 @@ sealed interface SettingsIntent : UiIntent {
     data class DeleteAccountPasswordChanged(val v: String) : SettingsIntent
     data class DeleteAccountConfirmationTextChanged(val v: String) : SettingsIntent
     data object ConfirmDeleteAccount : SettingsIntent
+    data object RequestLogout : SettingsIntent
+    data object DismissLogoutDialog : SettingsIntent
+    data object ConfirmLogout : SettingsIntent
     data object Logout : SettingsIntent
 }
 
@@ -49,6 +60,8 @@ sealed interface SettingsEffect : UiEffect {
     data object NavigateToLogin : SettingsEffect
     data object NavigateToPrivacy : SettingsEffect
     data object NavigateToHelp : SettingsEffect
+    data object NavigateToDemo : SettingsEffect
+    data object NavigateToReminders : SettingsEffect
     data object NavigateToExport : SettingsEffect
     data object NavigateToActiveSessions : SettingsEffect
     data class ShowToast(val message: String) : SettingsEffect
@@ -58,7 +71,8 @@ sealed interface SettingsEffect : UiEffect {
 class SettingsViewModel(
     private val tokenStorage: TokenStorage = SharedTokenStorage.instance,
     private val onThemeChanged: (Boolean) -> Unit = {},
-    private val financialRepository: FinancialRepository? = null
+    private val financialRepository: FinancialRepository? = null,
+    private val authRepository: AuthRepository? = null
 ) : MviViewModel<SettingsUiState, SettingsIntent, SettingsEffect>(SettingsUiState()) {
 
     init {
@@ -77,13 +91,28 @@ class SettingsViewModel(
             SettingsIntent.SubmitChangePassword -> changePassword()
             SettingsIntent.OpenPrivacy -> emitEffect(SettingsEffect.NavigateToPrivacy)
             SettingsIntent.OpenHelp -> emitEffect(SettingsEffect.NavigateToHelp)
+            SettingsIntent.OpenDemo -> {
+                if (currentState.demoBootstrapEnabled) emitEffect(SettingsEffect.NavigateToDemo)
+            }
+            is SettingsIntent.SetDemoActive -> setState { copy(demoActive = intent.active) }
+            SettingsIntent.OpenReminders -> emitEffect(SettingsEffect.NavigateToReminders)
             SettingsIntent.OpenExport -> emitEffect(SettingsEffect.NavigateToExport)
             SettingsIntent.NavigateToActiveSessions -> emitEffect(SettingsEffect.NavigateToActiveSessions)
             SettingsIntent.ShowDeleteAccountDialog -> setState { copy(showDeleteAccountDialog = true, deleteAccountError = null, deleteAccountPassword = "", deleteAccountConfirmationText = "") }
-            SettingsIntent.DismissDeleteAccountDialog -> setState { copy(showDeleteAccountDialog = false) }
+            SettingsIntent.DismissDeleteAccountDialog -> setState {
+                copy(
+                    showDeleteAccountDialog = false,
+                    deleteAccountPassword = "",
+                    deleteAccountConfirmationText = "",
+                    deleteAccountError = null
+                )
+            }
             is SettingsIntent.DeleteAccountPasswordChanged -> setState { copy(deleteAccountPassword = intent.v, deleteAccountError = null) }
             is SettingsIntent.DeleteAccountConfirmationTextChanged -> setState { copy(deleteAccountConfirmationText = intent.v, deleteAccountError = null) }
             SettingsIntent.ConfirmDeleteAccount -> deleteAccount()
+            SettingsIntent.RequestLogout -> setState { copy(showLogoutDialog = true) }
+            SettingsIntent.DismissLogoutDialog -> setState { copy(showLogoutDialog = false) }
+            SettingsIntent.ConfirmLogout -> logout()
             SettingsIntent.Logout -> logout()
         }
     }
@@ -92,10 +121,10 @@ class SettingsViewModel(
         if (financialRepository == null) return
         viewModelScope.launch {
             when (val res = financialRepository.getDemoBootstrap()) {
-                is AuthResult.Success -> {
-                    setState { copy(demoScope = res.data.scope) }
+                is AuthResult.Success -> setState {
+                    copy(demoBootstrapEnabled = res.data.enabled, demoScope = res.data.scope)
                 }
-                is AuthResult.Failure -> {}
+                is AuthResult.Failure -> setState { copy(demoBootstrapEnabled = false) }
             }
         }
     }
@@ -143,18 +172,50 @@ class SettingsViewModel(
             if (financialRepository != null) {
                 when (val result = financialRepository.deleteAccount(current.deleteAccountPassword)) {
                     is AuthResult.Success<*> -> {
-                        setState { copy(isLoading = false, showDeleteAccountDialog = false, isLoggedOut = true) }
-                        emitEffect(SettingsEffect.ShowToast("Eliminación de cuenta programada (202 Accepted)."))
+                        val message = if (result.data is DeleteAccountResponse &&
+                            result.data.status == "scheduled"
+                        ) {
+                            "Solicitud de eliminación programada. Tus sesiones han sido revocadas."
+                        } else {
+                            "Eliminación de cuenta programada."
+                        }
+                        setState {
+                            copy(
+                                isLoading = false,
+                                showDeleteAccountDialog = false,
+                                isLoggedOut = true,
+                                deleteAccountPassword = "",
+                                deleteAccountConfirmationText = "",
+                                deleteAccountError = null
+                            )
+                        }
+                        emitEffect(SettingsEffect.ShowToast(message))
                         emitEffect(SettingsEffect.NavigateToLogin)
                     }
                     is AuthResult.Failure -> {
-                        setState { copy(isLoading = false, deleteAccountError = result.error.message) }
+                        setState {
+                            copy(
+                                isLoading = false,
+                                deleteAccountError = result.error.message,
+                                deleteAccountPassword = "",
+                                deleteAccountConfirmationText = ""
+                            )
+                        }
                     }
                 }
             } else {
                 tokenStorage.clear()
-                setState { copy(isLoading = false, showDeleteAccountDialog = false, isLoggedOut = true) }
-                emitEffect(SettingsEffect.ShowToast("Eliminación de cuenta programada."))
+                setState {
+                    copy(
+                        isLoading = false,
+                        showDeleteAccountDialog = false,
+                        isLoggedOut = true,
+                        deleteAccountPassword = "",
+                        deleteAccountConfirmationText = "",
+                        deleteAccountError = null
+                    )
+                }
+                emitEffect(SettingsEffect.ShowToast("Solicitud de eliminación programada. Tus sesiones han sido revocadas."))
                 emitEffect(SettingsEffect.NavigateToLogin)
             }
         }
@@ -162,9 +223,20 @@ class SettingsViewModel(
 
     private fun logout() {
         viewModelScope.launch {
-            tokenStorage.clear()
-            setState { copy(isLoggedOut = true) }
-            emitEffect(SettingsEffect.ShowToast("Sesión cerrada."))
+            setState { copy(isLoading = true, errorMessage = null) }
+            if (authRepository == null) {
+                tokenStorage.clear()
+            } else {
+                authRepository.logout()
+            }
+            setState {
+                copy(
+                    isLoading = false,
+                    isLoggedOut = true,
+                    showLogoutDialog = false
+                )
+            }
+            emitEffect(SettingsEffect.ShowToast("Sesión cerrada localmente."))
             emitEffect(SettingsEffect.NavigateToLogin)
         }
     }

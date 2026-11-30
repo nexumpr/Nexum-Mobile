@@ -1,41 +1,50 @@
-
 name: Android CI/CD - Google Play
 
 on:
-  push:
-    branches:
-      - main
-
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-production
+  cancel-in-progress: false
+
 jobs:
   build-and-deploy:
+    name: Gated Production Release
     runs-on: ubuntu-latest
+    timeout-minutes: 25
+    environment:
+      name: production
 
     steps:
-      # 1. Descargar el repositorio
+      - name: Verificar gate manual
+        if: github.event_name != 'workflow_dispatch'
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "ERROR: El despliegue solo puede iniciarse mediante workflow_dispatch."
+          exit 1
+
       - name: Checkout
         uses: actions/checkout@v4
 
-      # 2. Dar permisos de ejecución a Gradle
       - name: Grant execute permission for Gradle
         run: chmod +x gradlew
 
-      # 3. Configurar Java
       - name: Setup Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21'
 
-      # 4. Configurar Gradle
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      # 5. Decodificar el certificado JKS
+      - name: Generar y verificar SBOM local
+        run: ./gradlew generateReleaseSbom verifyReleaseSbom
+
       - name: Configure Android signing
         shell: bash
         env:
@@ -60,7 +69,6 @@ jobs:
 
           echo "Certificado JKS generado correctamente."
 
-      # 6. Validar el certificado
       - name: Validate Android keystore
         shell: bash
         env:
@@ -74,11 +82,9 @@ jobs:
 
           echo "Certificado validado correctamente."
 
-      # 7. Ejecutar pruebas
       - name: Run tests
         run: ./gradlew test
 
-      # 8. Generar AAB firmado
       - name: Build Android App Bundle
         run: ./gradlew bundleRelease
         env:
@@ -87,15 +93,24 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
-      # 9. Guardar el AAB generado
+      - name: Calcular hash del artefacto
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p app/build/reports
+          sha256sum app/build/outputs/bundle/release/*.aab > app/build/reports/artifact-sha256.txt
+          test -s app/build/reports/artifact-sha256.txt
+
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
           name: android-release
-          path: app/build/outputs/bundle/release/*.aab
+          path: |
+            app/build/outputs/bundle/release/*.aab
+            app/build/reports/sbom-release.json
+            app/build/reports/artifact-sha256.txt
           if-no-files-found: error
 
-      # 10. Publicar en Google Play
       - name: Deploy to Google Play
         uses: r0adkll/upload-google-play@v1
         with:

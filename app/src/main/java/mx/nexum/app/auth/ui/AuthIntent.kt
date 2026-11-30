@@ -36,6 +36,8 @@ sealed interface LoginIntent {
     data object NavigateToRegister : LoginIntent
 
     data object NavigateToForgotPassword : LoginIntent
+
+    data object StartGuestDemo : LoginIntent
 }
 
 sealed interface AuthEffect {
@@ -44,6 +46,8 @@ sealed interface AuthEffect {
     data object NavigateToRegister : AuthEffect
 
     data object NavigateToApp : AuthEffect
+
+    data object NavigateToGuestDemo : AuthEffect
 
     data object NavigateToForgotPassword : AuthEffect
 

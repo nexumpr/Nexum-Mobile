@@ -35,7 +35,6 @@ class DevSecOpsVerificationTest {
     // Permisos sensibles estrictamente prohibidos sin especificación funcional explícita
     private val unauthorizedPermissions = listOf(
         "android.permission.RECORD_AUDIO",
-        "android.permission.POST_NOTIFICATIONS",
         "android.permission.READ_CONTACTS",
         "android.permission.WRITE_CONTACTS",
         "android.permission.ACCESS_FINE_LOCATION",
@@ -56,6 +55,10 @@ class DevSecOpsVerificationTest {
         assertTrue(
             "El manifiesto debe incluir android.permission.INTERNET",
             content.contains("android.permission.INTERNET")
+        )
+        assertTrue(
+            "434 autoriza android.permission.POST_NOTIFICATIONS",
+            content.contains("android.permission.POST_NOTIFICATIONS")
         )
 
         // 2. No debe incluir ningún permiso invasivo o sensible no autorizado

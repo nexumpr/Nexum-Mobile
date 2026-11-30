@@ -3,10 +3,16 @@ package mx.nexum.app.core.network
 /**
  * Estructura de error canónica devuelta por el Backend según catálogo NEXUM (M040-R01, M040-R03).
  */
+data class ApiFieldError(
+    val field: String? = null,
+    val reason: String? = null
+)
+
 data class ApiErrorDetail(
     val code: String,
     val message: String,
-    val details: Map<String, Any>? = null,
+    val details: Any? = null,
+    val fieldErrors: List<ApiFieldError> = emptyList(),
     val traceId: String? = null
 )
 
@@ -23,6 +29,7 @@ sealed interface HttpErrorType {
     data class Forbidden(val errorDetail: ApiErrorDetail?) : HttpErrorType
     data class NotFound(val errorDetail: ApiErrorDetail?) : HttpErrorType
     data class Conflict(val errorDetail: ApiErrorDetail?) : HttpErrorType
+    data class PreconditionFailed(val errorDetail: ApiErrorDetail?) : HttpErrorType
     data class UnprocessableEntity(val errorDetail: ApiErrorDetail?) : HttpErrorType
     data class RateLimited(val retryAfterSeconds: Int? = null, val errorDetail: ApiErrorDetail? = null) : HttpErrorType
     data class ServerError(val statusCode: Int, val message: String) : HttpErrorType

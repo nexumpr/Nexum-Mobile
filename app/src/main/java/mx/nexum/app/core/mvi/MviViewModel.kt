@@ -3,7 +3,9 @@ package mx.nexum.app.core.mvi
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,6 +38,8 @@ abstract class MviViewModel<S : UiState, I : UiIntent, E : UiEffect>(
     )
     val effects: SharedFlow<E> = _effects.asSharedFlow()
 
+    protected open fun launchDispatcher(): CoroutineDispatcher = Dispatchers.Main.immediate
+
     val currentState: S
         get() = _uiState.value
 
@@ -55,7 +59,7 @@ abstract class MviViewModel<S : UiState, I : UiIntent, E : UiEffect>(
         onError: (Throwable) -> Unit,
         block: suspend CoroutineScope.() -> Unit
     ) {
-        viewModelScope.launch {
+        viewModelScope.launch(launchDispatcher()) {
             try {
                 block()
             } catch (cancellation: CancellationException) {

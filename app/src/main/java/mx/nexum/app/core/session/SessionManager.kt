@@ -24,15 +24,22 @@ class SessionManager(
     private val _sessionFlow = MutableStateFlow<Session?>(null)
     val sessionFlow: StateFlow<Session?> = _sessionFlow
 
+    @Volatile
+    private var explicitSessionSet = false
+
     init {
         // Cargar sesión al iniciar la aplicación
         scope.launch {
-            _sessionFlow.value = storage.load()
+            val stored = storage.load()
+            if (!explicitSessionSet && _sessionFlow.value == null) {
+                _sessionFlow.value = stored
+            }
         }
     }
 
     /** Guarda una sesión nueva, por ejemplo después de login. */
     suspend fun setSession(session: Session) {
+        explicitSessionSet = true
         storage.save(session)
         _sessionFlow.value = session
     }
@@ -61,6 +68,7 @@ class SessionManager(
             // Ignorar errores de red; la spec exige borrado fail‑secure.
         } finally {
             storage.clear()
+            explicitSessionSet = false
             _sessionFlow.value = null
         }
     }

@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,9 +49,18 @@ import mx.nexum.app.ui.theme.NexumTheme
 fun MovementsScreen(
     state: MovementsListUiState,
     onIntent: (MovementsListIntent) -> Unit,
+    requestAddMovement: Boolean = false,
+    onAddMovementConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(requestAddMovement) {
+        if (requestAddMovement) {
+            showAddDialog = true
+            onAddMovementConsumed()
+        }
+    }
     var conceptInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
     var typeInput by remember { mutableStateOf("expense") }
@@ -238,7 +248,7 @@ private fun MovementItemCard(
                 Text(
                     text = movement.description,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(

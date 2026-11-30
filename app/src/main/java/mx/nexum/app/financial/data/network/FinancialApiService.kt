@@ -1,5 +1,6 @@
 package mx.nexum.app.financial.data.network
 
+import mx.nexum.app.financial.data.dto.AcceptedDto
 import mx.nexum.app.financial.data.dto.BootstrapResponse
 import mx.nexum.app.financial.data.dto.BudgetReplaceRequest
 import mx.nexum.app.financial.data.dto.CategoryDto
@@ -27,6 +28,7 @@ import mx.nexum.app.financial.data.dto.FinancialSummaryResponse
 import mx.nexum.app.financial.data.dto.FrequencyDto
 import mx.nexum.app.financial.data.dto.GoalDto
 import mx.nexum.app.financial.data.dto.GoalOleada2Dto
+import mx.nexum.app.financial.data.dto.GoalPatch
 import mx.nexum.app.financial.data.dto.GoalsListResponse
 import mx.nexum.app.financial.data.dto.HealthDto
 import mx.nexum.app.financial.data.dto.IncomeDto
@@ -36,6 +38,10 @@ import mx.nexum.app.financial.data.dto.MovementsListResponse
 import mx.nexum.app.financial.data.dto.NotificationDto
 import mx.nexum.app.financial.data.dto.NotificationPreferencesDto
 import mx.nexum.app.financial.data.dto.OnboardingStatusResponse
+import mx.nexum.app.financial.data.dto.PageOfCategoryResponse
+import mx.nexum.app.financial.data.dto.PageOfFaqResponse
+import mx.nexum.app.financial.data.dto.PageOfFrequencyResponse
+import mx.nexum.app.financial.data.dto.PageOfTipResponse
 import mx.nexum.app.financial.data.dto.PageOfBudgetResponse
 import mx.nexum.app.financial.data.dto.PageOfBudgetUsageResponse
 import mx.nexum.app.financial.data.dto.PageOfCategoryAnalyticResponse
@@ -88,12 +94,12 @@ interface FinancialApiService {
     @GET("catalogs/categories")
     suspend fun getCategories(
         @Query("locale") locale: String? = null
-    ): List<CategoryDto>
+    ): PageOfCategoryResponse
 
     @GET("catalogs/frequencies")
     suspend fun getFrequencies(
         @Query("context") context: String? = null
-    ): List<FrequencyDto>
+    ): PageOfFrequencyResponse
 
     @GET("bootstrap")
     suspend fun getBootstrap(
@@ -101,16 +107,17 @@ interface FinancialApiService {
         @Query("include") include: String? = null
     ): BootstrapResponse
 
-    @GET("users/me/income")
+    @GET("income")
     suspend fun getIncome(
         @Header("Authorization") authorization: String
-    ): IncomeDto
+    ): retrofit2.Response<IncomeDto>
 
-    @PATCH("users/me/income")
+    @PUT("income")
     suspend fun updateIncome(
         @Header("Authorization") authorization: String,
+        @Header("If-Match") ifMatch: String,
         @Body request: UpdateIncomeRequest
-    ): IncomeDto
+    ): retrofit2.Response<IncomeDto>
 
     @GET("financial-summary")
     suspend fun getFinancialSummary(
@@ -134,21 +141,22 @@ interface FinancialApiService {
     suspend fun getMovementDetail(
         @Header("Authorization") authorization: String,
         @Path("movementId") movementId: String
-    ): MovementDto
+    ): retrofit2.Response<MovementDto>
 
     @PATCH("movements/{movementId}")
     suspend fun updateMovement(
         @Header("Authorization") authorization: String,
+        @Header("If-Match") ifMatch: String,
         @Path("movementId") movementId: String,
         @Body request: UpdateMovementRequest
-    ): MovementDto
+    ): retrofit2.Response<MovementDto>
 
     @DELETE("movements/{movementId}")
     suspend fun deleteMovement(
         @Header("Authorization") authorization: String,
         @Path("movementId") movementId: String,
         @Header("If-Match") ifMatch: String? = null
-    )
+    ): retrofit2.Response<Unit>
 
     @GET("recurring-payments")
     suspend fun getRecurringPayments(
@@ -168,20 +176,21 @@ interface FinancialApiService {
     suspend fun getRecurringPaymentDetail(
         @Header("Authorization") authorization: String,
         @Path("recurringPaymentId") recurringPaymentId: String
-    ): RecurringPaymentDto
+    ): retrofit2.Response<RecurringPaymentDto>
 
     @PATCH("recurring-payments/{recurringPaymentId}")
     suspend fun updateRecurringPayment(
         @Header("Authorization") authorization: String,
+        @Header("If-Match") ifMatch: String,
         @Path("recurringPaymentId") recurringPaymentId: String,
         @Body request: UpdateRecurringPaymentRequest
-    ): RecurringPaymentDto
+    ): retrofit2.Response<RecurringPaymentDto>
 
     @DELETE("recurring-payments/{recurringPaymentId}")
     suspend fun deleteRecurringPayment(
         @Header("Authorization") authorization: String,
         @Path("recurringPaymentId") recurringPaymentId: String
-    )
+    ): retrofit2.Response<Unit>
 
     @POST("recurring-payments/{recurringPaymentId}/payments")
     suspend fun recordRecurringPaymentPayment(
@@ -209,7 +218,15 @@ interface FinancialApiService {
     suspend fun getGoalDetail(
         @Header("Authorization") authorization: String,
         @Path("goalId") goalId: String
-    ): GoalDto
+    ): retrofit2.Response<GoalDto>
+
+    @PATCH("goals/{goalId}")
+    suspend fun updateGoal(
+        @Header("Authorization") authorization: String,
+        @Header("If-Match") ifMatch: String,
+        @Path("goalId") goalId: String,
+        @Body request: GoalPatch
+    ): retrofit2.Response<GoalOleada2Dto>
 
     @GET("users/me/onboarding")
     suspend fun getOnboardingStatus(
@@ -227,14 +244,14 @@ interface FinancialApiService {
     @GET("users/me")
     suspend fun getUserProfile(
         @Header("Authorization") authorization: String
-    ): UserProfileDto
+    ): retrofit2.Response<UserProfileDto>
 
     @PATCH("users/me")
     suspend fun updateProfile(
         @Header("Authorization") authorization: String,
-        @Header("If-Match") ifMatch: String?,
+        @Header("If-Match") ifMatch: String,
         @Body request: UpdateProfileRequest
-    ): UserProfileDto
+    ): retrofit2.Response<UserProfileDto>
 
     @GET("privacy/notices/current")
     suspend fun getCurrentPrivacyNotice(
@@ -256,24 +273,24 @@ interface FinancialApiService {
     @GET("users/me/preferences")
     suspend fun getPreferences(
         @Header("Authorization") authorization: String
-    ): PreferencesDto
+    ): retrofit2.Response<PreferencesDto>
 
     @PATCH("users/me/preferences")
     suspend fun updatePreferences(
         @Header("Authorization") authorization: String,
-        @Header("If-Match") ifMatch: String?,
+        @Header("If-Match") ifMatch: String,
         @Body request: UpdatePreferencesRequest
-    ): PreferencesDto
+    ): retrofit2.Response<PreferencesDto>
 
     @GET("help/faq")
     suspend fun getFaq(
         @Query("locale") locale: String? = null
-    ): List<FaqItemDto>
+    ): PageOfFaqResponse
 
     @GET("education/tips")
     suspend fun getEducationTips(
         @Query("locale") locale: String? = null
-    ): List<EducationTipDto>
+    ): PageOfTipResponse
 
     // Oleada 2 (E014, E027–E041)
     @HTTP(method = "DELETE", path = "users/me", hasBody = true)
@@ -303,7 +320,7 @@ interface FinancialApiService {
     suspend fun deleteMovementOleada2(
         @Header("Authorization") authorization: String,
         @Path("movementId") movementId: String
-    )
+    ): retrofit2.Response<Unit>
 
     @GET("recurring-payments")
     suspend fun getRecurringPaymentsOleada2(
@@ -333,7 +350,7 @@ interface FinancialApiService {
     suspend fun deleteRecurringPaymentOleada2(
         @Header("Authorization") authorization: String,
         @Path("recurringPaymentId") recurringPaymentId: String
-    )
+    ): retrofit2.Response<Unit>
 
     @GET("goals")
     suspend fun getGoalsOleada2(
@@ -376,7 +393,7 @@ interface FinancialApiService {
     suspend fun deleteGoalOleada3(
         @Header("Authorization") authorization: String,
         @Path("goalId") goalId: String
-    )
+    ): retrofit2.Response<Unit>
 
     @POST("goal-contributions/preview")
     suspend fun previewGoalContribution(
@@ -477,14 +494,14 @@ interface FinancialApiService {
     @GET("notification-preferences")
     suspend fun getNotificationPreferences(
         @Header("Authorization") authorization: String
-    ): NotificationPreferencesDto
+    ): retrofit2.Response<NotificationPreferencesDto>
 
     @PUT("notification-preferences")
     suspend fun updateNotificationPreferences(
         @Header("Authorization") authorization: String,
-        @Header("If-Match") ifMatch: String? = null,
+        @Header("If-Match") ifMatch: String,
         @Body request: UpdateNotificationPreferencesRequest
-    ): NotificationPreferencesDto
+    ): retrofit2.Response<NotificationPreferencesDto>
 
     @POST("devices/push-tokens")
     suspend fun registerPushToken(
@@ -497,7 +514,7 @@ interface FinancialApiService {
     suspend fun deletePushToken(
         @Header("Authorization") authorization: String,
         @Path("deviceRegistrationId") deviceRegistrationId: String
-    )
+    ): retrofit2.Response<Unit>
 
     @GET("notifications")
     suspend fun getNotifications(
@@ -517,7 +534,7 @@ interface FinancialApiService {
     @POST("notifications/read-all")
     suspend fun markAllNotificationsRead(
         @Header("Authorization") authorization: String
-    )
+    ): retrofit2.Response<AcceptedDto>
 
     @GET("reminders")
     suspend fun getReminders(
@@ -546,7 +563,7 @@ interface FinancialApiService {
     suspend fun deleteReminder(
         @Header("Authorization") authorization: String,
         @Path("reminderId") reminderId: String
-    )
+    ): retrofit2.Response<Unit>
 
     @GET("health/live")
     suspend fun getHealthLive(): HealthDto

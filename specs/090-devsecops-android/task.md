@@ -39,3 +39,29 @@ implementation: only_on_explicit_request
 - Tareas completadas `[x]` con evidencia comprobada.
 - Registro consolidado en `memoria.md` y `specs/README.md`.
 - `git push`, merge y despliegues permanecen sin ejecutar conforme a las reglas del repositorio.
+
+## Remediación logging HTTP V6.0.2 — Lote 4 (2026-11-28)
+- [x] **N090-T04 — Habilitar `buildConfig` y logging condicionado.**
+  - **Requisito:** `M090-R02` · **Plan:** `N090-P01`.
+  - **Aceptación:** `app/build.gradle.kts` declara `buildConfig = true`; `NetworkModule.kt` evalúa `BuildConfig.DEBUG` y solo adjunta `HttpLoggingInterceptor` con `Level.BASIC` en debug. Release no adjunta interceptor; no aparecen `Level.BODY` ni `Level.HEADERS`.
+  - **Pruebas:** `V604HttpLoggingTest.buildConfigIsEnabled` y `loggingIsBasicOnlyInDebugAndNeverHeadersOrBody`.
+  - **Evidencia:** `.\gradlew.bat testDebugUnitTest` → `BUILD SUCCESSFUL`; 362 tests, 0 fallos, 0 errores.
+- [x] **N090-T05 — Aplicar logging a clientes principal y de renovación E003.**
+  - **Requisito:** `M090-R02` · **Plan:** `N090-P02`.
+  - **Aceptación:** `newSecureClientBuilder()` se usa para `authOkHttpClient` (cliente separado de autenticación/refresh) y para `createAuthenticatedOkHttpClient` (cliente protegido). No se cambian timeouts ni se introducen `sslSocketFactory`, `hostnameVerifier` o `CertificatePinner`. Se eliminó el import muerto `java.util.concurrent.TimeUnit`.
+  - **Pruebas:** verificación estructural del builder compartido y prueba de interceptor `BASIC` en ambos clientes.
+  - **Evidencia:** `.\gradlew.bat assembleDebug` → `BUILD SUCCESSFUL`; APK debug generado.
+- [x] **N090-T06 — Registrar resultados y riesgos del logging.**
+  - **Requisito:** `M090-R03` · **Plan:** `N090-P03`.
+  - **Aceptación:** evidencia real registrada en `task.md` y `memoria.md` §59; se conservan gates y matriz previos sin modificar `app/lint.xml` ni `DevSecOpsVerificationTest.kt`.
+  - **Pruebas:** `.\gradlew.bat lintDebug` → `BUILD SUCCESSFUL`; SARIF sin `"level": "error"`.
+  - **Evidencia:** `git diff --check` sin errores; solo avisos CRLF. Sin commit, push ni Lote 5.
+
+## Cierre del Lote 4
+- Comandos ejecutados: `.\gradlew.bat testDebugUnitTest`, `.\gradlew.bat assembleDebug`, `.\gradlew.bat lintDebug`, `git diff --check`.
+- Primera ejecución de tests: **FALLIDA** por `fun interceptors(): List<Interceptor>` deprecated en `V604HttpLoggingTest.kt:65` y `:74`; se cambió a la propiedad `interceptors` y la segunda ejecución fue exitosa.
+- `testDebugUnitTest`: BUILD SUCCESSFUL, 362 tests, 0 fallos, 0 errores.
+- `assembleDebug`: BUILD SUCCESSFUL en 20s.
+- `lintDebug`: BUILD SUCCESSFUL en 3m 48s; reportes HTML y SARIF generados, 0 entradas `"level": "error"`.
+- No se ejecutó Gitleaks ni prueba en dispositivo; no se probó el build `release` con `BuildConfig.DEBUG=false`, pero el código solo adjunta el interceptor bajo condición debug.
+- No se avanzó al Lote 5 (`specs/160-Logout`); no se realizó commit, push, merge ni despliegue.

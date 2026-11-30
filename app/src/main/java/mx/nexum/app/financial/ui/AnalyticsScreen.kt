@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -73,12 +75,36 @@ fun AnalyticsScreen(
                 ),
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Periodo: ${state.period}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                recentPeriods(state.period).forEach { period ->
+                    val selected = period == state.period
+                    OutlinedButton(
+                        onClick = { onIntent(AnalyticsIntent.PeriodChanged(period)) },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                Color.Transparent
+                            },
+                            contentColor = if (selected) {
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    ) {
+                        Text(
+                            text = period,
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                        )
+                    }
+                }
+            }
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
@@ -90,48 +116,10 @@ fun AnalyticsScreen(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
-                    // Savings Streak Card (E056)
-                    state.savingsStreak?.let { streak ->
-                        item {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(20.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.8f),
-                                tonalElevation = 6.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(16.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        Text(
-                                            text = "🔥 Racha de Ahorro",
-                                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer
-                                        )
-                                        Text(
-                                            text = "Días consecutivos manteniendo metas",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.8f)
-                                        )
-                                    }
-                                    Text(
-                                        text = "${streak.days} DÍAS",
-                                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Category Analytics Breakdown (E053)
+                    // Category Analytics Breakdown
                     item {
                         Text(
-                            text = "Distribución de Gastos por Categoría (E053)",
+                            text = "Distribución de Gastos por Categoría",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.secondary
                         )
@@ -151,11 +139,11 @@ fun AnalyticsScreen(
                         }
                     }
 
-                    // AI Financial Recommendations (E055 - kmeans-v2)
+                    // AI Financial Recommendations
                     item {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "🤖 Recomendaciones Financieras IA (E055)",
+                            text = "🤖 Recomendaciones Financieras IA",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -199,7 +187,7 @@ private fun CategoryAnalyticCard(category: CategoryAnalyticDto) {
                 Text(
                     text = category.categoryId.uppercase(),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "${category.percentage}% ($${category.amount})",
@@ -234,7 +222,7 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
             Text(
                 text = recommendation.reason,
                 style = MaterialTheme.typography.bodySmall,
-                color = Color.White
+                color = MaterialTheme.colorScheme.onSurface
             )
             Spacer(modifier = Modifier.height(8.dp))
             Text(
@@ -243,6 +231,18 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
+    }
+}
+
+private fun recentPeriods(current: String): List<String> {
+    val parts = current.split("-")
+    val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
+    val month = parts.getOrNull(1)?.toIntOrNull() ?: 11
+    return (2 downTo 0).map { offset ->
+        val absolute = year * 12 + (month - 1) - offset
+        val periodYear = absolute / 12
+        val periodMonth = (absolute % 12) + 1
+        "$periodYear-${periodMonth.toString().padStart(2, '0')}"
     }
 }
 

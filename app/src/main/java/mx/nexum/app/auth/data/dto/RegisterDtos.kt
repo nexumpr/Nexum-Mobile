@@ -17,7 +17,7 @@ data class RecurringExpenseDto(
 
 data class PrivacyDto(
     @SerializedName("accepted") val accepted: Boolean = true,
-    @SerializedName("noticeVersion") val noticeVersion: String = "2026-11"
+    @SerializedName("noticeVersion") val noticeVersion: String = ""
 )
 
 data class ClientDto(

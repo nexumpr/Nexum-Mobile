@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
@@ -24,6 +25,8 @@ import mx.nexum.app.auth.data.AuthRepository
 import mx.nexum.app.auth.data.AuthRepositoryImpl
 import mx.nexum.app.auth.data.SharedTokenStorage
 import androidx.compose.ui.tooling.preview.Preview
+import mx.nexum.app.financial.session.DemoExitTarget
+import mx.nexum.app.financial.session.rememberDemoSession
 import mx.nexum.app.financial.ui.MainAppShell
 import mx.nexum.app.ui.theme.NexumTheme
 
@@ -44,13 +47,24 @@ fun AuthFlow(
 ) {
     val flowViewModel: AuthFlowViewModel = viewModel()
     val repository = flowViewModel.repository
-    val registerViewModel: RegisterViewModel = viewModel { RegisterViewModel() }
+    val registerViewModel: RegisterViewModel = viewModel { RegisterViewModel(repository) }
     val loginViewModel: LoginViewModel = viewModel { LoginViewModel(repository) }
     val forgotPasswordViewModel: ForgotPasswordViewModel = viewModel { ForgotPasswordViewModel(repository) }
     val resetPasswordViewModel: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(repository) }
 
     var screenName by rememberSaveable { mutableStateOf(AuthScreen.Login.name) }
+    var guestDemo by rememberSaveable { mutableStateOf(false) }
     val screen = remember(screenName) { runCatching { AuthScreen.valueOf(screenName) }.getOrDefault(AuthScreen.Login) }
+    val demoSession = rememberDemoSession(LocalContext.current)
+
+    fun exitGuestDemo(target: DemoExitTarget) {
+        demoSession.exit(target)
+        guestDemo = false
+        screenName = when (target) {
+            DemoExitTarget.LOGIN -> AuthScreen.Login.name
+            DemoExitTarget.REGISTER -> AuthScreen.Register.name
+        }
+    }
 
     val registerState by registerViewModel.state.collectAsState()
     val loginState by loginViewModel.state.collectAsState()
@@ -59,7 +73,9 @@ fun AuthFlow(
     val snackbarHostState = remember { SnackbarHostState() }
 
     BackHandler(enabled = screen != AuthScreen.Login) {
-        if (screen != AuthScreen.Login && screen != AuthScreen.App) {
+        if (screen == AuthScreen.App && guestDemo) {
+            exitGuestDemo(DemoExitTarget.LOGIN)
+        } else if (screen != AuthScreen.Login && screen != AuthScreen.App) {
             screenName = AuthScreen.Login.name
         }
     }
@@ -73,6 +89,11 @@ fun AuthFlow(
                     AuthEffect.NavigateToForgotPassword -> screenName = AuthScreen.ForgotPassword.name
                     is AuthEffect.NavigateToResetPassword -> screenName = AuthScreen.ResetPassword.name
                     AuthEffect.NavigateToApp -> screenName = AuthScreen.App.name
+                    AuthEffect.NavigateToGuestDemo -> {
+                        demoSession.startGuestDemo()
+                        guestDemo = true
+                        screenName = AuthScreen.App.name
+                    }
                     is AuthEffect.ShowSnackbar -> {
                         val result = snackbarHostState.showSnackbar(
                             message = effect.message,
@@ -168,7 +189,10 @@ fun AuthFlow(
                 AuthScreen.App -> MainAppShell(
                     isDarkTheme = isDarkTheme,
                     onThemeChanged = onThemeChanged,
-                    onLogout = { screenName = AuthScreen.Login.name }
+                    onLogout = { screenName = AuthScreen.Login.name },
+                    demoSession = demoSession,
+                    guestDemo = guestDemo,
+                    onExitDemo = ::exitGuestDemo
                 )
             }
         }
