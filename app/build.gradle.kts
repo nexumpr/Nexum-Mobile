@@ -18,11 +18,11 @@ android {
         }
     }
 
-    val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toInt() ?: 1
-    val computedVersionCode = if (System.getenv("GITHUB_RUN_NUMBER") != null) {
+    val runNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull()
+    val computedVersionCode = if (runNumber != null) {
         100 + runNumber
     } else {
-        2
+        138
     }
 
     defaultConfig {
@@ -30,7 +30,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = computedVersionCode
-        versionName = "1.0"
+        versionName = "1.0.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -171,9 +171,9 @@ afterEvaluate {
                 appendLine("  \"metadata\": {")
                 appendLine("    \"component\": {")
                 appendLine("      \"type\": \"application\",")
-                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.0\",")
+                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.0.1\",")
                 appendLine("      \"name\": \"Nexum-Mobile\",")
-                appendLine("      \"version\": \"1.0\"")
+                appendLine("      \"version\": \"1.0.1\"")
                 appendLine("    }")
                 appendLine("  },")
                 appendLine("  \"components\": [")
