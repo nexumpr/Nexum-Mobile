@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  security-events: write
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -24,6 +25,11 @@ jobs:
       - name: Checkout repository (Read-only)
         uses: actions/checkout@v4
 
+      - name: Initialize CodeQL (SAST)
+        uses: github/codeql-action/init@v3
+        with:
+          languages: java-kotlin
+
       - name: Set up JDK 21 (Temurin)
         uses: actions/setup-java@v4
         with:
@@ -38,6 +44,10 @@ jobs:
       - name: Make Gradlew Executable
         run: chmod +x gradlew
 
+      - name: Dependency Review (SCA)
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@v4
+
       - name: Run Android Lint (Static Security & Quality Gate)
         run: ./gradlew lintDebug
 
@@ -46,6 +56,11 @@ jobs:
 
       - name: Assemble Debug APK (Unsigned)
         run: ./gradlew assembleDebug
+
+      - name: Finalize CodeQL Analysis (SAST)
+        uses: github/codeql-action/analyze@v3
+        with:
+          category: "/language:java-kotlin"
 
       - name: Upload Lint Inspection Reports
         if: always()

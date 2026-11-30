@@ -1,6 +1,7 @@
 package mx.nexum.app.auth.ui
 
 import androidx.lifecycle.ViewModel
+import com.google.gson.Gson
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
@@ -12,6 +13,9 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import mx.nexum.app.auth.data.AuthRepository
+import mx.nexum.app.auth.data.AuthResult
+import mx.nexum.app.auth.data.dto.LoginRequest
 import mx.nexum.app.auth.data.dto.ClientDto
 import mx.nexum.app.auth.data.dto.IncomeDto
 import mx.nexum.app.auth.data.dto.PrivacyDto
@@ -21,16 +25,39 @@ import mx.nexum.app.auth.data.network.AuthApiService
 import mx.nexum.app.auth.data.network.ClientInfoProvider
 import mx.nexum.app.auth.data.network.NetworkModule
 import mx.nexum.app.auth.domain.AuthValidator
+import mx.nexum.app.core.network.formatUserFacingApiError
 import java.util.UUID
 
+private val VALID_EXPENSE_CATEGORIES = setOf(
+    "Vivienda",
+    "Servicios",
+    "Transporte",
+    "Comida",
+    "Otros"
+)
+
 class RegisterViewModel(
+    private val repository: AuthRepository,
     private val apiService: AuthApiService = NetworkModule.authApiService,
     private val localeProvider: () -> String = { ClientInfoProvider.getLocale() },
     private val timeZoneProvider: () -> String = { ClientInfoProvider.getTimeZone() },
-    private val idempotencyKeyGenerator: () -> String = { UUID.randomUUID().toString() }
+    private val idempotencyKeyGenerator: () -> String = { UUID.randomUUID().toString() },
+    private val privacyNoticeVersionProvider: suspend () -> String = {
+        val response = apiService.getCurrentPrivacyNotice()
+        val version = response.body()?.version
+        if (!response.isSuccessful || version.isNullOrBlank()) {
+            error("No fue posible cargar la versión vigente del aviso de privacidad.")
+        }
+        version
+    }
 ) : ViewModel() {
 
+    private val errorBodyGson = Gson()
     private val mutableState = MutableStateFlow(RegisterUiState())
+
+    init {
+        loadPrivacyNoticeVersion()
+    }
     val state: StateFlow<RegisterUiState> = mutableState.asStateFlow()
 
     private val mutableEffects = MutableSharedFlow<AuthEffect>(
@@ -44,6 +71,19 @@ class RegisterViewModel(
 
     val lastIdempotencyKey: String?
         get() = currentIdempotencyKey
+
+    private fun loadPrivacyNoticeVersion() {
+        viewModelScope.launch {
+            val version = runCatching { privacyNoticeVersionProvider() }
+            if (version.isFailure) {
+                mutableState.update {
+                    it.copy(formError = "No fue posible cargar el aviso de privacidad vigente.")
+                }
+                return@launch
+            }
+            mutableState.update { it.copy(privacyNoticeVersion = version.getOrThrow()) }
+        }
+    }
 
     fun onIntent(intent: RegisterIntent) {
         when (intent) {
@@ -117,6 +157,12 @@ class RegisterViewModel(
     private fun submit() {
         val current = mutableState.value
         if (current.isLoading) return
+        if (current.privacyNoticeVersion.isBlank()) {
+            mutableState.update {
+                it.copy(formError = "No fue posible cargar el aviso de privacidad vigente.")
+            }
+            return
+        }
 
         val nameError = AuthValidator.nameError(current.name)
         val emailError = AuthValidator.emailError(current.email)
@@ -173,20 +219,43 @@ class RegisterViewModel(
             try {
                 val response = apiService.register(idempotencyKey, request)
                 when (response.code()) {
-                    201 -> {
+                    200, 201 -> {
                         currentIdempotencyKey = null
-                        mutableState.update {
-                            it.copy(isLoading = false, isSuccess = true, formError = null)
+                        val loginResult = repository.login(
+                            LoginRequest(
+                                email = current.email.trim().lowercase(),
+                                password = current.password,
+                                deviceId = "installation-" + UUID.randomUUID().toString(),
+                                deviceName = android.os.Build.MODEL,
+                                platform = "android"
+                            )
+                        )
+                        when (loginResult) {
+                            is AuthResult.Success -> {
+                                mutableState.update {
+                                    it.copy(isLoading = false, isSuccess = true, formError = null)
+                                }
+                                mutableEffects.tryEmit(AuthEffect.NavigateToApp)
+                            }
+
+                            is AuthResult.Failure -> {
+                                val message = "Registro completado, pero no se pudo iniciar sesión. Intenta entrar con tu correo y contraseña."
+                                mutableState.update {
+                                    it.copy(isLoading = false, isSuccess = true, formError = null)
+                                }
+                                mutableEffects.tryEmit(AuthEffect.ShowSnackbar(message, retry = false))
+                                mutableEffects.tryEmit(AuthEffect.NavigateToLogin)
+                            }
                         }
-                        mutableEffects.tryEmit(AuthEffect.NavigateToApp)
                     }
 
                     400 -> {
-                        val message = "Datos o JSON inválidos. Revisa el formulario."
+                        val message = formatUserFacingApiError(errorBodyGson, response.errorBody()?.string())
+                            ?: "Datos o JSON inválidos. Revisa el formulario."
                         mutableState.update {
                             it.copy(isLoading = false, formError = message)
                         }
-                        mutableEffects.tryEmit(AuthEffect.ShowSnackbar(message, retry = true))
+                        mutableEffects.tryEmit(AuthEffect.ShowSnackbar(message, retry = false))
                     }
 
                     409 -> {
@@ -202,11 +271,12 @@ class RegisterViewModel(
                     }
 
                     422 -> {
-                        val message = "Incumplimiento de una regla del registro. Por favor revisa los datos."
+                        val message = formatUserFacingApiError(errorBodyGson, response.errorBody()?.string())
+                            ?: "Incumplimiento de una regla del registro. Por favor revisa los datos."
                         mutableState.update {
                             it.copy(isLoading = false, formError = message)
                         }
-                        mutableEffects.tryEmit(AuthEffect.ShowSnackbar(message, retry = true))
+                        mutableEffects.tryEmit(AuthEffect.ShowSnackbar(message, retry = false))
                     }
 
                     429 -> {
@@ -254,6 +324,9 @@ class RegisterViewModel(
             if (AuthValidator.amountError(expense.amount) != null) {
                 return "Revisa los montos de tus gastos"
             }
+            if (expense.category.trim() !in VALID_EXPENSE_CATEGORIES) {
+                return "Selecciona una categoría válida para todos los gastos"
+            }
         }
         return null
     }
@@ -265,7 +338,7 @@ class RegisterViewModel(
                 concept = draft.concept.trim(),
                 amount = AuthValidator.formatDecimal(draft.amount),
                 frequency = draft.frequency.ifBlank { "monthly" },
-                category = draft.category.trim().ifBlank { "Servicios" },
+                category = draft.category.trim(),
                 type = draft.type.ifBlank { "fixed" }
             )
         }
@@ -281,7 +354,7 @@ class RegisterViewModel(
             recurringExpenses = formattedExpenses,
             privacy = PrivacyDto(
                 accepted = state.termsAccepted,
-                noticeVersion = "2026-11"
+                noticeVersion = state.privacyNoticeVersion
             ),
             client = ClientDto(
                 locale = localeProvider(),

@@ -1,7 +1,12 @@
+import java.io.File
 
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+}
+
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }
 
 android {
@@ -61,9 +66,12 @@ android {
 
     buildTypes {
         release {
-            optimization {
-                enable = false
-            }
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
 
             if (keystoreFile != null) {
                 signingConfig = signingConfigs.getByName("release")
@@ -77,6 +85,7 @@ android {
     }
 
     buildFeatures {
+        buildConfig = true
         compose = true
     }
 }
@@ -91,8 +100,12 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.security.crypto)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+    implementation(platform(libs.firebase.bom))
+    implementation(libs.firebase.messaging)
 
     implementation(libs.retrofit)
     implementation(libs.retrofit.converter.gson)
@@ -109,4 +122,79 @@ dependencies {
 
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     debugImplementation(libs.androidx.compose.ui.tooling)
+}
+
+afterEvaluate {
+    val sbomTaskRequested = gradle.startParameter.taskNames.any { taskName ->
+        taskName.contains("Sbom", ignoreCase = true)
+    }
+    val releaseSbomCoordinates = if (sbomTaskRequested) {
+        val sbomConfiguration = configurations.findByName("releaseRuntimeClasspath")
+            ?: configurations.findByName("runtimeClasspath")
+            ?: error("No se encontró configuración resoluble para SBOM.")
+        sbomConfiguration.resolvedConfiguration.resolvedArtifacts
+            .asSequence()
+            .map { artifact ->
+                val id = artifact.moduleVersion.id
+                "${id.group}|${id.name}|${id.version}"
+            }
+            .distinct()
+            .sorted()
+            .toList()
+    } else {
+        emptyList()
+    }
+    val sbomOutputFile = File(layout.buildDirectory.file("reports/sbom-release.json").get().asFile.absolutePath)
+
+    tasks.register("generateReleaseSbom") {
+        outputs.file(sbomOutputFile)
+        doLast {
+            fun escape(value: String): String = value
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\n", "\\n")
+                .replace("\r", "\\r")
+            val componentsJson = releaseSbomCoordinates
+                .map { coordinate ->
+                    val parts = coordinate.split("|", limit = 3)
+                    Triple(parts[0], parts[1], parts[2])
+                }
+                .joinToString(separator = ",\n    ", prefix = "    ", postfix = "") { (group, name, version) ->
+                    val purl = "pkg:maven/${group.replace('.', '/')}/$name@$version"
+                    "{\"type\":\"library\",\"bom-ref\":\"${escape(purl)}\",\"name\":\"${escape(name)}\",\"version\":\"${escape(version)}\",\"purl\":\"${escape(purl)}\"}"
+                }
+            val json = buildString {
+                appendLine("{")
+                appendLine("  \"bomFormat\": \"CycloneDX\",")
+                appendLine("  \"specVersion\": \"1.5\",")
+                appendLine("  \"version\": 1,")
+                appendLine("  \"metadata\": {")
+                appendLine("    \"component\": {")
+                appendLine("      \"type\": \"application\",")
+                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.0\",")
+                appendLine("      \"name\": \"Nexum-Mobile\",")
+                appendLine("      \"version\": \"1.0\"")
+                appendLine("    }")
+                appendLine("  },")
+                appendLine("  \"components\": [")
+                append(componentsJson)
+                appendLine()
+                appendLine("  ]")
+                appendLine("}")
+            }
+            sbomOutputFile.parentFile.mkdirs()
+            sbomOutputFile.writeText(json)
+        }
+    }
+
+    tasks.register("verifyReleaseSbom") {
+        inputs.file(sbomOutputFile)
+        mustRunAfter("generateReleaseSbom")
+        doLast {
+            require(sbomOutputFile.length() > 0) { "SBOM vacío." }
+            val text = sbomOutputFile.readText()
+            require(text.contains("\"bomFormat\": \"CycloneDX\"")) { "SBOM sin bomFormat CycloneDX." }
+            require(text.contains("\"components\"")) { "SBOM sin componentes." }
+        }
+    }
 }

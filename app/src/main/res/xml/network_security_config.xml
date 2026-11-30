@@ -9,9 +9,9 @@
 
     <!-- Dominios aprobados de producción y API -->
     <domain-config cleartextTrafficPermitted="false">
-        <domain includeSubdomains="true">d2lpmqy5w6x9es.cloudfront.net</domain>
-        <domain includeSubdomains="true">nexum.mx</domain>
-        <domain includeSubdomains="true">nexumpr.github.io</domain>
+        <domain includeSubdomains="false">d2lpmqy5w6x9es.cloudfront.net</domain>
+        <domain includeSubdomains="false">nexum.mx</domain>
+        <domain includeSubdomains="false">nexumpr.github.io</domain>
         <trust-anchors>
             <certificates src="system" />
         </trust-anchors>

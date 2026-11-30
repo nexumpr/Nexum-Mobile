@@ -6,15 +6,26 @@ import com.google.gson.annotations.SerializedName
 data class CategoryDto(
     @SerializedName("id") val id: String,
     @SerializedName("name") val name: String,
-    @SerializedName("icon") val icon: String?,
-    @SerializedName("active") val active: Boolean
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("icon") val icon: String? = null,
+    @SerializedName("active") val active: Boolean? = null
+) {
+    val isActive: Boolean get() = active != false
+}
+
+data class PageOfCategoryResponse(
+    @SerializedName("items") val items: List<CategoryDto>
 )
 
 // NEXUM-E023: Frequencies Catalog DTOs
 data class FrequencyDto(
-    @SerializedName("code") val code: String,
+    @SerializedName(value = "code", alternate = ["id"]) val code: String,
     @SerializedName("label") val label: String,
     @SerializedName("validFor") val validFor: List<String>?
+)
+
+data class PageOfFrequencyResponse(
+    @SerializedName("items") val items: List<FrequencyDto>
 )
 
 // NEXUM-E021: Bootstrap DTOs
@@ -43,14 +54,16 @@ data class BootstrapSummaryDto(
 
 // Units 360, 370, 380: Income & Financial Summary DTOs
 data class IncomeDto(
-    @SerializedName("amount") val amount: Double,
+    @SerializedName("amount") val amount: String,
     @SerializedName("frequency") val frequency: String,
-    @SerializedName("updatedAt") val updatedAt: String?
+    @SerializedName("updatedAt") val updatedAt: String? = null,
+    @SerializedName("version") val version: Int? = null
 )
 
 data class UpdateIncomeRequest(
-    @SerializedName("amount") val amount: Double,
-    @SerializedName("frequency") val frequency: String
+    @SerializedName("amount") val amount: String,
+    @SerializedName("frequency") val frequency: String,
+    @SerializedName("currency") val currency: String = "MXN"
 )
 
 data class FinancialSummaryResponse(
@@ -71,7 +84,8 @@ data class MovementDto(
     @SerializedName("type") val type: String,
     @SerializedName("frequency") val frequency: String?,
     @SerializedName("goalId") val goalId: String?,
-    @SerializedName("occurredAt") val occurredAt: String
+    @SerializedName("occurredAt") val occurredAt: String,
+    @SerializedName("version") val version: Int? = null
 )
 
 data class CreateMovementRequest(
@@ -103,7 +117,8 @@ data class RecurringPaymentDto(
     @SerializedName("type") val type: String,
     @SerializedName("frequency") val frequency: String,
     @SerializedName("fixedMonthlyEquivalent") val fixedMonthlyEquivalent: Double?,
-    @SerializedName("active") val active: Boolean
+    @SerializedName("active") val active: Boolean,
+    @SerializedName("version") val version: Int? = null
 )
 
 data class CreateRecurringPaymentRequest(
@@ -143,7 +158,8 @@ data class GoalDto(
     @SerializedName("emoji") val emoji: String?,
     @SerializedName("targetDate") val targetDate: String?,
     @SerializedName("status") val status: String,
-    @SerializedName("progressPercent") val progressPercent: Double
+    @SerializedName("progressPercent") val progressPercent: Double,
+    @SerializedName("version") val version: Int? = null
 )
 
 data class CreateGoalRequest(
@@ -226,11 +242,19 @@ data class FaqItemDto(
     @SerializedName("answer") val answer: String
 )
 
+data class PageOfFaqResponse(
+    @SerializedName("items") val items: List<FaqItemDto>
+)
+
 data class EducationTipDto(
     @SerializedName("id") val id: String,
     @SerializedName("title") val title: String,
-    @SerializedName("content") val content: String,
-    @SerializedName("category") val category: String?
+    @SerializedName(value = "content", alternate = ["text"]) val content: String? = null,
+    @SerializedName("category") val category: String? = null
+)
+
+data class PageOfTipResponse(
+    @SerializedName("items") val items: List<EducationTipDto>
 )
 
 // Oleada 2 DTOs (E014, E027–E041)
@@ -357,6 +381,19 @@ data class UpdateGoalOleada2Request(
     @SerializedName("status") val status: String? = null
 )
 
+data class GoalPatch(
+    @SerializedName("name") val name: String? = null,
+    @SerializedName("targetAmount") val targetAmount: String? = null,
+    @SerializedName("targetDate") val targetDate: String? = null,
+    @SerializedName("status") val status: String? = null
+) {
+    init {
+        require(status == null || status in setOf("active", "achieved", "archived")) {
+            "status debe ser active, achieved o archived"
+        }
+    }
+}
+
 // Oleada 3 DTOs (E020, E026, E037, E042–E051)
 data class UserExportResponse(
     @SerializedName("profile") val profile: UserProfileDto,
@@ -367,6 +404,9 @@ data class UserExportResponse(
     @SerializedName("contributions") val contributions: List<ContributionDto>? = null,
     @SerializedName("budgets") val budgets: List<BudgetDto>? = null,
     @SerializedName("recurringPayments") val recurringPayments: List<RecurringPaymentOleada2Dto>? = null,
+    @SerializedName("notifications") val notifications: List<NotificationDto>? = null,
+    @SerializedName("reminders") val reminders: List<ReminderDto>? = null,
+    @SerializedName("pushDevices") val pushDevices: List<PushDeviceResponse>? = null,
     @SerializedName("nextCursor") val nextCursor: String? = null
 )
 
@@ -545,6 +585,20 @@ data class SavingsStreakDto(
 )
 
 // E057 & E058: Notification Preferences
+data class QuietHours(
+    @SerializedName("enabled") val enabled: Boolean,
+    @SerializedName("start") val start: String? = null,
+    @SerializedName("end") val end: String? = null
+) {
+    init {
+        listOfNotNull(start, end).forEach { value ->
+            require(value.matches(Regex("^([01]\\d|2[0-3]):[0-5]\\d$"))) {
+                "start/end deben tener formato HH:mm"
+            }
+        }
+    }
+}
+
 data class NotificationPreferencesDto(
     @SerializedName("pushEnabled") val pushEnabled: Boolean,
     @SerializedName("emailEnabled") val emailEnabled: Boolean,
@@ -554,7 +608,8 @@ data class NotificationPreferencesDto(
     @SerializedName("goalUpdates") val goalUpdates: Boolean = true,
     @SerializedName("recurringReminders") val recurringReminders: Boolean = true,
     @SerializedName("streakReminders") val streakReminders: Boolean = false,
-    @SerializedName("timeZone") val timeZone: String? = null
+    @SerializedName("timeZone") val timeZone: String? = null,
+    @SerializedName("quietHours") val quietHours: QuietHours? = null
 )
 
 data class UpdateNotificationPreferencesRequest(
@@ -565,7 +620,8 @@ data class UpdateNotificationPreferencesRequest(
     @SerializedName("goalUpdates") val goalUpdates: Boolean = true,
     @SerializedName("recurringReminders") val recurringReminders: Boolean = true,
     @SerializedName("streakReminders") val streakReminders: Boolean = false,
-    @SerializedName("timeZone") val timeZone: String? = null
+    @SerializedName("timeZone") val timeZone: String? = null,
+    @SerializedName("quietHours") val quietHours: QuietHours? = null
 )
 
 // E059: FCM Push Token Register
@@ -597,6 +653,15 @@ data class PageOfNotificationResponse(
     @SerializedName("nextCursor") val nextCursor: String? = null,
     @SerializedName("unreadCount") val unreadCount: Int = 0
 )
+
+data class AcceptedDto(
+    @SerializedName("status") val status: String,
+    @SerializedName("requestId") val requestId: String
+) {
+    init {
+        require(status == "accepted") { "status debe ser accepted" }
+    }
+}
 
 // E064-E067: Reminders
 data class ReminderDto(

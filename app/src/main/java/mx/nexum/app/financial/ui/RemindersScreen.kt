@@ -154,7 +154,7 @@ fun RemindersScreen(
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Nuevo Recordatorio (E065)", fontWeight = FontWeight.Bold) },
+                title = { Text("Nuevo Recordatorio", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(

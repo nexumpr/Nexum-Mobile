@@ -51,6 +51,8 @@ class LoginViewModel(
             LoginIntent.NavigateToRegister -> mutableEffects.tryEmit(AuthEffect.NavigateToRegister)
 
             LoginIntent.NavigateToForgotPassword -> mutableEffects.tryEmit(AuthEffect.NavigateToForgotPassword)
+
+            LoginIntent.StartGuestDemo -> mutableEffects.tryEmit(AuthEffect.NavigateToGuestDemo)
         }
     }
 

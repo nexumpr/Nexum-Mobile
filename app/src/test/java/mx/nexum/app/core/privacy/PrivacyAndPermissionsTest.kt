@@ -68,14 +68,19 @@ class PrivacyAndPermissionsTest {
     // --- Auditoría estática de Manifiesto y Network Security ---
 
     @Test
-    fun manifestDoesNotRequestRecordAudioNorPushPrematurely() {
+    fun manifestDoesNotRequestRecordAudioAndPushIsAuthorizedBy434() {
         val manifestFile = File("src/main/AndroidManifest.xml")
         if (manifestFile.exists()) {
             val content = manifestFile.readText()
             assertFalse("El manifiesto no debe contener RECORD_AUDIO", content.contains("RECORD_AUDIO"))
-            assertFalse("El manifiesto no debe contener POST_NOTIFICATIONS sin autorización", content.contains("POST_NOTIFICATIONS"))
+            assertTrue("434 autoriza POST_NOTIFICATIONS", content.contains("android.permission.POST_NOTIFICATIONS"))
             assertTrue("El manifiesto debe exigir INTERNET", content.contains("android.permission.INTERNET"))
             assertTrue("El manifiesto debe vincular networkSecurityConfig", content.contains("networkSecurityConfig"))
+            assertTrue("El manifiesto debe declarar queries para RecognizerIntent", content.contains("<queries>"))
+            assertTrue(
+                "El manifiesto debe consultar android.speech.action.RECOGNIZE_SPEECH",
+                content.contains("android.speech.action.RECOGNIZE_SPEECH")
+            )
         }
     }
 

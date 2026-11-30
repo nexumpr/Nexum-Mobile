@@ -16,6 +16,7 @@ import mx.nexum.app.auth.data.dto.RegisterResponseDto
 import mx.nexum.app.auth.data.dto.ResetPasswordRequestDto
 import mx.nexum.app.auth.data.dto.ResetPasswordResponseDto
 import mx.nexum.app.auth.data.dto.SessionsPageResponseDto
+import mx.nexum.app.financial.data.dto.PrivacyNoticeDto
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -116,4 +117,10 @@ interface AuthApiService {
     suspend fun confirmEmailVerification(
         @Body request: ConfirmEmailVerificationRequest
     ): Response<ConfirmEmailVerificationResponse>
+
+    @Headers("Accept: application/json")
+    @GET("privacy/notices/current")
+    suspend fun getCurrentPrivacyNotice(
+        @Query("locale") locale: String? = null
+    ): Response<PrivacyNoticeDto>
 }

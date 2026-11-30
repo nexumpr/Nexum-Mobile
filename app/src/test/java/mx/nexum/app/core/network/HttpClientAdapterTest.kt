@@ -56,6 +56,93 @@ class HttpClientAdapterTest {
     }
 
     @Test
+    fun http400BadRequestExponeDetailsFieldReason() = runTest {
+        val errorJson = """{"error":{"code":"INVALID_REQUEST","message":"solicitud no completada","details":[{"field":"startDate","reason":"debe ser YYYY-MM-DD"}],"traceId":"tr_e033"}}"""
+        val response = Response.error<SamplePayload>(
+            400,
+            errorJson.toResponseBody("application/json".toMediaTypeOrNull())
+        )
+
+        val result = safeApiCall(gson) { response }
+
+        assertTrue(result is ApiResult.HttpFailure)
+        val failure = result as ApiResult.HttpFailure
+        val badRequest = failure.errorType as HttpErrorType.BadRequest
+        val detail = badRequest.errorDetail!!
+        assertEquals("startDate", detail.fieldErrors[0].field)
+        assertEquals("debe ser YYYY-MM-DD", detail.fieldErrors[0].reason)
+        assertEquals(
+            "solicitud no completada · startDate: debe ser YYYY-MM-DD",
+            formatApiErrorDetail(detail)
+        )
+    }
+
+    @Test
+    fun errorTopLevelDetailSeNormalizaParaUI() = runTest {
+        val errorJson = """{"detail":"correo inválido"}"""
+
+        assertEquals("correo inválido", formatUserFacingApiError(gson, errorJson))
+    }
+
+    @Test
+    fun errorTopLevelErrorsSeNormalizaParaUI() = runTest {
+        val errorJson = """{"message":"Revisa los datos","errors":[{"field":"recurringExpenses[0].category","reason":"categoría requerida"}]}"""
+
+        assertEquals(
+            "categoría del gasto: categoría requerida · Revisa los datos",
+            formatUserFacingApiError(gson, errorJson)
+        )
+    }
+
+    @Test
+    fun errorSaneadoNoExponeCorreoTokenNiTraza() = runTest {
+        val errorJson = """{"error":{"code":"INVALID","message":"token=abc123DEF456GHI789JKL012MNO345 traceId=tr_x","details":[{"field":"email","reason":"correo prueba@example.com rechazado"}]}}"""
+        val message = formatUserFacingApiError(gson, errorJson)!!
+
+        assertEquals("correo: correo [correo] rechazado · [dato] [dato]", message)
+        assertFalse(message.contains("example.com"))
+        assertFalse(message.contains("abc123"))
+        assertFalse(message.contains("tr_x"))
+    }
+
+    @Test
+    fun http422UnprocessableExponeDetailsFieldReason() = runTest {
+        val errorJson = """{"error":{"code":"VALIDATION_FAILED","message":"solicitud no completada","details":[{"field":"nextDueDate","reason":"debe ser igual o posterior a startDate"}]}}"""
+        val response = Response.error<SamplePayload>(
+            422,
+            errorJson.toResponseBody("application/json".toMediaTypeOrNull())
+        )
+
+        val result = safeApiCall(gson) { response }
+
+        assertTrue(result is ApiResult.HttpFailure)
+        val failure = result as ApiResult.HttpFailure
+        val unprocessable = failure.errorType as HttpErrorType.UnprocessableEntity
+        assertEquals("nextDueDate", unprocessable.errorDetail?.fieldErrors?.first()?.field)
+        assertEquals(
+            "debe ser igual o posterior a startDate",
+            unprocessable.errorDetail?.fieldErrors?.first()?.reason
+        )
+    }
+
+    @Test
+    fun errorDetailsComoObjetoSeNormalizaSinRomperFixtures() = runTest {
+        val errorJson = """{"error":{"code":"VALIDATION_FAILED","message":"Solicitud sintética inválida","details":{"field":"email"},"traceId":"tr_synthetic_400"}}"""
+        val response = Response.error<SamplePayload>(
+            400,
+            errorJson.toResponseBody("application/json".toMediaTypeOrNull())
+        )
+
+        val result = safeApiCall(gson) { response }
+
+        val badRequest = (result as ApiResult.HttpFailure).errorType as HttpErrorType.BadRequest
+        val detail = badRequest.errorDetail!!
+        assertNotNull(detail.details)
+        assertEquals("email", detail.fieldErrors.first().field)
+        assertEquals("Solicitud sintética inválida · email: inválido", formatApiErrorDetail(detail))
+    }
+
+    @Test
     fun http401UnauthorizedMapsCorrectly() = runTest {
         val errorJson = """{"error":{"code":"AUTH_EXPIRED","message":"Token caducado"}}"""
         val response = Response.error<SamplePayload>(

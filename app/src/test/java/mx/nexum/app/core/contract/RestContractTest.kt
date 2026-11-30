@@ -133,6 +133,7 @@ class RestContractTest {
             403 to "error_403.json",
             404 to "error_404.json",
             409 to "error_409.json",
+            412 to "error_412.json",
             422 to "error_422.json",
             429 to "error_429.json",
             500 to "error_500.json",
@@ -217,6 +218,7 @@ class RestContractTest {
         is HttpErrorType.Forbidden -> type.errorDetail
         is HttpErrorType.NotFound -> type.errorDetail
         is HttpErrorType.Conflict -> type.errorDetail
+        is HttpErrorType.PreconditionFailed -> type.errorDetail
         is HttpErrorType.UnprocessableEntity -> type.errorDetail
         is HttpErrorType.RateLimited -> type.errorDetail
         is HttpErrorType.ServerError -> null
@@ -230,6 +232,7 @@ class RestContractTest {
             403 -> HttpErrorType.Forbidden::class
             404 -> HttpErrorType.NotFound::class
             409 -> HttpErrorType.Conflict::class
+            412 -> HttpErrorType.PreconditionFailed::class
             422 -> HttpErrorType.UnprocessableEntity::class
             429 -> HttpErrorType.RateLimited::class
             500, 503 -> HttpErrorType.ServerError::class

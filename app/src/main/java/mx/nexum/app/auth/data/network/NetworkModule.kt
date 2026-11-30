@@ -1,5 +1,6 @@
 package mx.nexum.app.auth.data.network
 
+import mx.nexum.app.BuildConfig
 import mx.nexum.app.auth.data.AuthRepository
 import mx.nexum.app.auth.data.TokenStorage
 import okhttp3.OkHttpClient
@@ -10,13 +11,30 @@ import java.util.concurrent.TimeUnit
 
 object NetworkModule {
     const val BASE_URL = "https://d2lpmqy5w6x9es.cloudfront.net/api/v1/"
+    private const val CONNECT_TIMEOUT_SECONDS = 10L
+    private const val READ_TIMEOUT_SECONDS = 15L
+    private const val WRITE_TIMEOUT_SECONDS = 15L
+    private const val CALL_TIMEOUT_SECONDS = 30L
+
+    private fun newSecureClientBuilder(): OkHttpClient.Builder = OkHttpClient.Builder()
+        .connectTimeout(CONNECT_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .readTimeout(READ_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .writeTimeout(WRITE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .callTimeout(CALL_TIMEOUT_SECONDS, TimeUnit.SECONDS)
+        .apply {
+            if (BuildConfig.DEBUG) {
+                addInterceptor(HttpLoggingInterceptor().apply {
+                    level = HttpLoggingInterceptor.Level.BASIC
+                })
+            }
+        }
 
     /**
      * Cliente OkHttp aislado exclusivamente para endpoints públicos de autenticación
      * (registro, login, refresh). No contiene Authorization interceptor ni TokenAuthenticator
      * para evitar recursión infinita.
      */
-    val authOkHttpClient: OkHttpClient = OkHttpClient.Builder()
+    val authOkHttpClient: OkHttpClient = newSecureClientBuilder()
         .build()
 
     // Compatibilidad regresiva con referencias existentes
@@ -37,7 +55,7 @@ object NetworkModule {
     fun createAuthenticatedOkHttpClient(
         tokenStorage: TokenStorage,
         authRepository: AuthRepository
-    ): OkHttpClient = OkHttpClient.Builder()
+    ): OkHttpClient = newSecureClientBuilder()
         .addInterceptor { chain ->
             val original = chain.request()
             val session = tokenStorage.current()

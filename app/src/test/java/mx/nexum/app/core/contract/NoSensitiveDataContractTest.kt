@@ -38,8 +38,22 @@ class NoSensitiveDataContractTest {
             ?.sorted()
             ?: emptyList()
 
-        assertEquals(16, names.size)
-        assertTrue(names.containsAll(listOf("health_success.json", "session_refresh_success.json", "malformed.json")))
+        assertEquals(30, names.size)
+        assertTrue(
+            names.containsAll(
+                listOf(
+                    "health_success.json",
+                    "session_refresh_success.json",
+                    "malformed.json",
+                    "faq_page_empty.json",
+                    "tips_page_empty.json",
+                    "demo_bootstrap_enabled.json",
+                    "demo_bootstrap_disabled.json",
+                    "health_live_503.json",
+                    "health_ready_503.json"
+                )
+            )
+        )
     }
 
     @Test

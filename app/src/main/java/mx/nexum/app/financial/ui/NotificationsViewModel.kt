@@ -1,8 +1,12 @@
 package mx.nexum.app.financial.ui
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mx.nexum.app.auth.data.AuthErrorKind
 import mx.nexum.app.auth.data.AuthResult
+import mx.nexum.app.auth.data.SharedTokenStorage
+import mx.nexum.app.auth.data.TokenStorage
 import mx.nexum.app.core.mvi.MviViewModel
 import mx.nexum.app.core.mvi.UiEffect
 import mx.nexum.app.core.mvi.UiIntent
@@ -10,14 +14,19 @@ import mx.nexum.app.core.mvi.UiState
 import mx.nexum.app.financial.data.FinancialRepository
 import mx.nexum.app.financial.data.dto.NotificationDto
 import mx.nexum.app.financial.data.dto.NotificationPreferencesDto
+import mx.nexum.app.financial.data.dto.QuietHours
 import mx.nexum.app.financial.data.dto.UpdateNotificationPreferencesRequest
+import java.util.TimeZone
 
 data class NotificationsUiState(
     val notifications: List<NotificationDto> = emptyList(),
     val unreadCount: Int = 0,
     val preferences: NotificationPreferencesDto? = null,
+    val preferencesEtag: String? = null,
     val isLoading: Boolean = false,
-    val errorMessage: String? = null
+    val isSyncing: Boolean = false,
+    val errorMessage: String? = null,
+    val conflictMessage: String? = null
 ) : UiState
 
 sealed interface NotificationsIntent : UiIntent {
@@ -25,7 +34,17 @@ sealed interface NotificationsIntent : UiIntent {
     data class MarkRead(val notificationId: String) : NotificationsIntent
     data object MarkAllRead : NotificationsIntent
     data class RegisterPushToken(val fcmToken: String) : NotificationsIntent
-    data class UpdatePreferences(val pushEnabled: Boolean, val emailEnabled: Boolean) : NotificationsIntent
+    data class UpdatePreferences(
+        val pushEnabled: Boolean,
+        val emailEnabled: Boolean,
+        val reminderEnabled: Boolean? = null,
+        val budgetAlerts: Boolean? = null,
+        val goalUpdates: Boolean? = null,
+        val recurringReminders: Boolean? = null,
+        val streakReminders: Boolean? = null,
+        val quietHours: QuietHours? = null,
+        val timeZone: String? = null
+    ) : NotificationsIntent
 }
 
 sealed interface NotificationsEffect : UiEffect {
@@ -34,7 +53,8 @@ sealed interface NotificationsEffect : UiEffect {
 
 @Suppress("unused")
 class NotificationsViewModel(
-    private val financialRepository: FinancialRepository
+    private val financialRepository: FinancialRepository,
+    private val tokenStorage: TokenStorage = SharedTokenStorage.instance
 ) : MviViewModel<NotificationsUiState, NotificationsIntent, NotificationsEffect>(NotificationsUiState()) {
 
     var isLoaded = false
@@ -46,7 +66,17 @@ class NotificationsViewModel(
             is NotificationsIntent.MarkRead -> markRead(intent.notificationId)
             NotificationsIntent.MarkAllRead -> markAllRead()
             is NotificationsIntent.RegisterPushToken -> registerPushToken(intent.fcmToken)
-            is NotificationsIntent.UpdatePreferences -> updatePreferences(intent.pushEnabled, intent.emailEnabled)
+            is NotificationsIntent.UpdatePreferences -> updatePreferences(
+                pushEnabled = intent.pushEnabled,
+                emailEnabled = intent.emailEnabled,
+                reminderEnabled = intent.reminderEnabled,
+                budgetAlerts = intent.budgetAlerts,
+                goalUpdates = intent.goalUpdates,
+                recurringReminders = intent.recurringReminders,
+                streakReminders = intent.streakReminders,
+                quietHours = intent.quietHours,
+                timeZone = intent.timeZone
+            )
         }
     }
 
@@ -66,7 +96,8 @@ class NotificationsViewModel(
                     isLoading = false,
                     notifications = items,
                     unreadCount = unread,
-                    preferences = prefs
+                    preferences = prefs,
+                    preferencesEtag = prefs?.let { "\"v${it.version}\"" }
                 )
             }
         }
@@ -86,15 +117,44 @@ class NotificationsViewModel(
 
     private fun markAllRead() {
         viewModelScope.launch {
-            setState { copy(isLoading = true) }
-            when (financialRepository.markAllNotificationsRead()) {
+            setState { copy(isSyncing = true, errorMessage = null, conflictMessage = null) }
+            when (val accepted = financialRepository.markAllNotificationsReadAccepted()) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
-                    emitEffect(NotificationsEffect.ShowToast("Todas las notificaciones leídas (E063)."))
-                    loadNotifications()
+                    emitEffect(NotificationsEffect.ShowToast("Solicitud de lectura aceptada. Sincronizando..."))
+                    var completed = false
+                    for (attempt in 0 until 3) {
+                        when (val page = financialRepository.getNotifications(isRead = false)) {
+                            is AuthResult.Success -> {
+                                setState {
+                                    copy(
+                                        notifications = page.data.items,
+                                        unreadCount = page.data.unreadCount
+                                    )
+                                }
+                                if (page.data.unreadCount == 0) {
+                                    completed = true
+                                    break
+                                }
+                            }
+                            is AuthResult.Failure -> {
+                                setState { copy(errorMessage = page.error.message) }
+                                completed = true
+                            }
+                        }
+                        if (attempt < 2) delay(250L * (attempt + 1))
+                    }
+                    setState { copy(isSyncing = false) }
+                    if (currentState.unreadCount == 0) {
+                        emitEffect(NotificationsEffect.ShowToast("Todas las notificaciones leídas."))
+                    }
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isLoading = false) }
+                    if (accepted.error.kind == AuthErrorKind.CONFLICT || accepted.error.statusCode == 412) {
+                        loadNotifications()
+                        setState { copy(isSyncing = false, conflictMessage = "El estado cambió en el servidor. Se recargaron las notificaciones.") }
+                    } else {
+                        setState { copy(isSyncing = false, errorMessage = accepted.error.message) }
+                    }
                 }
             }
         }
@@ -102,26 +162,92 @@ class NotificationsViewModel(
 
     private fun registerPushToken(token: String) {
         viewModelScope.launch {
-            financialRepository.registerPushToken(token)
+            when (val result = financialRepository.registerPushToken(token)) {
+                is AuthResult.Success -> {
+                    tokenStorage.saveDeviceRegistrationId(result.data.id)
+                    emitEffect(NotificationsEffect.ShowToast("Dispositivo push registrado."))
+                }
+                is AuthResult.Failure -> {
+                    setState { copy(errorMessage = result.error.message) }
+                }
+            }
         }
     }
 
-    private fun updatePreferences(pushEnabled: Boolean, emailEnabled: Boolean) {
+    private fun updatePreferences(
+        pushEnabled: Boolean,
+        emailEnabled: Boolean,
+        reminderEnabled: Boolean?,
+        budgetAlerts: Boolean?,
+        goalUpdates: Boolean?,
+        recurringReminders: Boolean?,
+        streakReminders: Boolean?,
+        quietHours: QuietHours?,
+        timeZone: String?
+    ) {
         viewModelScope.launch {
+            val base = currentState.preferences
+            val etag = currentState.preferencesEtag
+            if (base == null || etag.isNullOrBlank()) {
+                loadNotifications()
+                setState { copy(conflictMessage = "Se cargaron las preferencias vigentes. Confirma tu cambio para guardar.") }
+                return@launch
+            }
+
+            val resolvedTimeZone = timeZone ?: base.timeZone ?: "America/Mexico_City"
+            if (!TimeZone.getAvailableIDs().contains(resolvedTimeZone)) {
+                setState { copy(errorMessage = "La zona horaria debe ser un identificador IANA válido.") }
+                return@launch
+            }
+
+            val resolvedQuietHours = quietHours ?: base.quietHours
+            if (resolvedQuietHours != null) {
+                val start = resolvedQuietHours.start
+                val end = resolvedQuietHours.end
+                if (start == null || end == null || start == end) {
+                    setState { copy(errorMessage = "El horario silencioso debe tener inicio y fin distintos en formato HH:mm.") }
+                    return@launch
+                }
+            }
+
             setState { copy(isLoading = true, errorMessage = null) }
-            val req = UpdateNotificationPreferencesRequest(
+            val request = UpdateNotificationPreferencesRequest(
                 pushEnabled = pushEnabled,
                 emailEnabled = emailEnabled,
-                reminderEnabled = true,
-                timeZone = "America/Mexico_City"
+                reminderEnabled = reminderEnabled ?: base.reminderEnabled,
+                budgetAlerts = budgetAlerts ?: base.budgetAlerts,
+                goalUpdates = goalUpdates ?: base.goalUpdates,
+                recurringReminders = recurringReminders ?: base.recurringReminders,
+                streakReminders = streakReminders ?: base.streakReminders,
+                timeZone = resolvedTimeZone,
+                quietHours = resolvedQuietHours
             )
-            when (val result = financialRepository.updateNotificationPreferences(req)) {
+
+            when (val result = financialRepository.updateNotificationPreferences(request, etag)) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false, preferences = result.data) }
+                    setState {
+                        copy(
+                            isLoading = false,
+                            preferences = result.data,
+                            preferencesEtag = "\"v${result.data.version}\"",
+                            conflictMessage = null
+                        )
+                    }
                     emitEffect(NotificationsEffect.ShowToast("Preferencias de notificación guardadas."))
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    if (result.error.kind == AuthErrorKind.CONFLICT || result.error.statusCode == 412) {
+                        loadNotifications()
+                        setState {
+                            copy(
+                                isLoading = false,
+                                errorMessage = null,
+                                conflictMessage = "Las preferencias fueron modificadas en el servidor. Se cargó la versión actual; confirma tu cambio sobre esa versión."
+                            )
+                        }
+                    } else {
+                        setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    }
                 }
             }
         }

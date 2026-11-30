@@ -138,7 +138,10 @@ interface AuthRepository {
 
 class AuthRepositoryImpl(
     private val api: AuthApi,
-    private val tokenStorage: TokenStorage
+    private val tokenStorage: TokenStorage,
+    private val revokePushToken: suspend (String) -> Boolean = { false },
+    private val hasNetwork: () -> Boolean = { true },
+    private val onLocalCleanup: suspend () -> Unit = {}
 ) : AuthRepository {
 
     private val refreshMutex = Mutex()
@@ -177,21 +180,37 @@ class AuthRepositoryImpl(
 
     override suspend fun logout(): AuthResult<Unit> {
         val currentSession = tokenStorage.current()
+        val deviceRegistrationId = tokenStorage.deviceRegistrationId()
+
         if (currentSession == null) {
-            tokenStorage.clear()
-            _sessionEffects.tryEmit(AuthEffect.NavigateToLogin)
+            purgeLocalState()
             return AuthResult.Success(Unit)
         }
 
         try {
+            if (!deviceRegistrationId.isNullOrBlank() && hasNetwork()) {
+                if (revokePushToken(deviceRegistrationId)) {
+                    tokenStorage.saveDeviceRegistrationId(null)
+                }
+            }
             api.logout(currentSession.accessToken)
         } catch (_: Throwable) {
-            // Failsafe: la pérdida de conectividad o error de servidor no debe impedir la salida local
         } finally {
-            tokenStorage.clear()
-            _sessionEffects.tryEmit(AuthEffect.NavigateToLogin)
+            purgeLocalState()
         }
         return AuthResult.Success(Unit)
+    }
+
+    suspend fun purgeLocalState() {
+        try {
+            onLocalCleanup()
+        } finally {
+            tokenStorage.saveDeviceRegistrationId(null)
+            tokenStorage.clear()
+            activeRefresh?.cancel()
+            activeRefresh = null
+            _sessionEffects.tryEmit(AuthEffect.NavigateToLogin)
+        }
     }
 
     override suspend fun requestPasswordReset(email: String): AuthResult<ForgotPasswordOutcome> {

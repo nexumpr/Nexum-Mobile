@@ -8,6 +8,18 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import mx.nexum.app.auth.data.AuthError
+import mx.nexum.app.auth.data.AuthErrorKind
+import mx.nexum.app.auth.data.AuthRepository
+import mx.nexum.app.auth.data.AuthResult
+import mx.nexum.app.auth.data.InMemoryTokenStorage
+import mx.nexum.app.auth.data.LoginOutcome
+import mx.nexum.app.auth.data.dto.LoginRequest
+import mx.nexum.app.auth.data.RefreshOutcome
+import mx.nexum.app.auth.data.RegisterOutcome
+import mx.nexum.app.auth.data.dto.RegisterRequest
+import mx.nexum.app.auth.data.Session
+import mx.nexum.app.auth.data.dto.User
 import mx.nexum.app.auth.data.dto.ChangePasswordRequestDto
 import mx.nexum.app.auth.data.dto.ChangePasswordResponseDto
 import mx.nexum.app.auth.data.dto.ConfirmEmailVerificationRequest
@@ -29,7 +41,9 @@ import mx.nexum.app.auth.ui.AuthEffect
 import mx.nexum.app.auth.ui.ExpenseDraft
 import mx.nexum.app.auth.ui.RegisterIntent
 import mx.nexum.app.auth.ui.RegisterViewModel
+import mx.nexum.app.financial.data.dto.PrivacyNoticeDto
 import okhttp3.Headers
+import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -40,6 +54,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import retrofit2.Response
+
+private const val AUTO_LOGIN_FAILURE_MESSAGE =
+    "Registro completado, pero no se pudo iniciar sesión. Intenta entrar con tu correo y contraseña."
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class RegisterViewModelTest {
@@ -113,14 +130,53 @@ class RegisterViewModelTest {
         ): Response<ConfirmEmailVerificationResponse> {
             throw NotImplementedError("Not needed in RegisterViewModelTest")
         }
+
+        override suspend fun getCurrentPrivacyNotice(
+            locale: String?
+        ): Response<PrivacyNoticeDto> {
+            throw NotImplementedError("Not needed in RegisterViewModelTest")
+        }
+    }
+
+    private class FakeAutoLoginRepository : AuthRepository {
+        val tokenStorage = InMemoryTokenStorage()
+        var loginCalls = 0
+        var lastLoginRequest: LoginRequest? = null
+        var loginFailure = false
+
+        override suspend fun register(request: RegisterRequest): AuthResult<RegisterOutcome> =
+            AuthResult.Failure(AuthError(AuthErrorKind.UNKNOWN, "no usado"))
+
+        override suspend fun login(request: LoginRequest): AuthResult<LoginOutcome> {
+            loginCalls++
+            lastLoginRequest = request
+            if (loginFailure) {
+                return AuthResult.Failure(
+                    AuthError(AuthErrorKind.NETWORK, "fallo simulado", retryable = true)
+                )
+            }
+            val session = Session(
+                accessToken = "post-register-access",
+                refreshToken = "post-register-refresh",
+                expiresIn = 3600,
+                user = User("user-123", "Usuario Prueba", request.email)
+            )
+            tokenStorage.save(session)
+            return AuthResult.Success(LoginOutcome(session))
+        }
+
+        override suspend fun refreshSession(): AuthResult<RefreshOutcome> =
+            AuthResult.Failure(AuthError(AuthErrorKind.UNKNOWN, "no usado"))
     }
 
     private lateinit var fakeApi: FakeAuthApiService
+    private lateinit var autoLoginRepository: FakeAutoLoginRepository
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         fakeApi = FakeAuthApiService()
+        autoLoginRepository = FakeAutoLoginRepository()
     }
 
     @After
@@ -130,12 +186,15 @@ class RegisterViewModelTest {
 
     private fun createViewModel(
         api: AuthApiService = fakeApi,
+        repository: AuthRepository = autoLoginRepository,
         locale: String = "es-MX",
         timeZone: String = "America/Mexico_City"
     ) = RegisterViewModel(
+        repository = repository,
         apiService = api,
         localeProvider = { locale },
-        timeZoneProvider = { timeZone }
+        timeZoneProvider = { timeZone },
+        privacyNoticeVersionProvider = { "2026-12-v3" }
     )
 
     private fun RegisterViewModel.fillValidForm(
@@ -191,7 +250,7 @@ class RegisterViewModelTest {
         assertEquals("Servicios", request.recurringExpenses[0].category)
         assertEquals("fixed", request.recurringExpenses[0].type)
         assertEquals(true, request.privacy.accepted)
-        assertEquals("2026-11", request.privacy.noticeVersion)
+        assertEquals("2026-12-v3", request.privacy.noticeVersion)
         assertEquals("es-MX", request.client.locale)
         assertEquals("America/Mexico_City", request.client.timeZone)
 
@@ -199,6 +258,104 @@ class RegisterViewModelTest {
         assertFalse(viewModel.state.value.isLoading)
         assertNull(viewModel.state.value.formError)
         assertEquals(listOf(AuthEffect.NavigateToApp), effects)
+    }
+
+    @Test
+    fun registroExitoso200TambienNavega() = runTest {
+        fakeApi.responseToReturn = Response.success(200, RegisterResponseDto(userId = "user-200"))
+        val viewModel = createViewModel()
+        val effects = mutableListOf<AuthEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.effects.collect { effects += it }
+        }
+
+        viewModel.fillValidForm()
+        viewModel.onIntent(RegisterIntent.Submit)
+        advanceUntilIdle()
+
+        assertTrue(viewModel.state.value.isSuccess)
+        assertFalse(viewModel.state.value.isLoading)
+        assertNull(viewModel.state.value.formError)
+        assertEquals(listOf(AuthEffect.NavigateToApp), effects)
+    }
+
+    @Test
+    fun registroExitosoDejaAccessTokenEnMemoriaAntesDeNavegar() = runTest {
+        val viewModel = createViewModel()
+        val effects = mutableListOf<AuthEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.effects.collect { effects += it }
+        }
+
+        viewModel.fillValidForm()
+        viewModel.onIntent(RegisterIntent.Submit)
+        advanceUntilIdle()
+
+        assertEquals(1, autoLoginRepository.loginCalls)
+        assertEquals("prueba.movil001@example.com", autoLoginRepository.lastLoginRequest?.email)
+        assertEquals("post-register-access", autoLoginRepository.tokenStorage.current()?.accessToken)
+        assertEquals("post-register-refresh", autoLoginRepository.tokenStorage.current()?.refreshToken)
+        assertEquals(listOf(AuthEffect.NavigateToApp), effects)
+    }
+
+    @Test
+    fun falloAutoLoginTrasRegistroMuestraSnackbarSeguroYNavegaALogin() = runTest {
+        autoLoginRepository.loginFailure = true
+        val viewModel = createViewModel()
+        val effects = mutableListOf<AuthEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.effects.collect { effects += it }
+        }
+
+        viewModel.fillValidForm()
+        viewModel.onIntent(RegisterIntent.Submit)
+        advanceUntilIdle()
+
+        assertEquals(1, autoLoginRepository.loginCalls)
+        assertNull(autoLoginRepository.tokenStorage.current())
+        assertTrue(viewModel.state.value.isSuccess)
+        assertFalse(viewModel.state.value.isLoading)
+        assertEquals(
+            listOf(
+                AuthEffect.ShowSnackbar(AUTO_LOGIN_FAILURE_MESSAGE, retry = false),
+                AuthEffect.NavigateToLogin
+            ),
+            effects
+        )
+    }
+
+    @Test
+    fun gastoAgregadoUsaCategoriaViviendaPorDefecto() = runTest {
+        val viewModel = createViewModel()
+        viewModel.onIntent(RegisterIntent.AddExpense)
+
+        assertEquals("Vivienda", viewModel.state.value.expenses.single().category)
+        assertEquals("Vivienda", viewModel.state.value.expenses.single().categoryId)
+    }
+
+    @Test
+    fun categoriaInvalidaHogarBloqueaEnvio() = runTest {
+        val viewModel = createViewModel()
+        viewModel.fillValidForm(withExpenses = true)
+        viewModel.onIntent(
+            RegisterIntent.ExpenseChanged(
+                0,
+                ExpenseDraft(
+                    concept = "Internet",
+                    amount = "650.00",
+                    category = "Hogar",
+                    type = "fixed"
+                )
+            )
+        )
+        viewModel.onIntent(RegisterIntent.Submit)
+        advanceUntilIdle()
+
+        assertEquals(0, fakeApi.registerCalls)
+        assertEquals(
+            "Selecciona una categoría válida para todos los gastos",
+            viewModel.state.value.expensesError
+        )
     }
 
     @Test
@@ -256,7 +413,7 @@ class RegisterViewModelTest {
     }
 
     @Test
-    fun error400MuestraErrorGeneral() = runTest {
+    fun error400SinDetalleUsaMensajeGenerico() = runTest {
         fakeApi.responseToReturn = Response.error(400, "".toResponseBody())
         val viewModel = createViewModel()
         val effects = mutableListOf<AuthEffect>()
@@ -270,7 +427,56 @@ class RegisterViewModelTest {
 
         assertEquals("Datos o JSON inválidos. Revisa el formulario.", viewModel.state.value.formError)
         assertFalse(viewModel.state.value.isLoading)
-        assertTrue(effects.any { it is AuthEffect.ShowSnackbar && it.message.contains("inválidos") })
+        assertTrue(effects.any { it is AuthEffect.ShowSnackbar && it.message.contains("inválidos") && !it.retry })
+    }
+
+    @Test
+    fun error400ConDetalleMuestraCampoSaneado() = runTest {
+        val errorJson = """{"error":{"code":"INVALID_FORMAT","message":"Revisa el correo","details":[{"field":"email","reason":"formato inválido"}],"traceId":"tr_secreto_12345678901234567890"}}"""
+        fakeApi.responseToReturn = Response.error(
+            400,
+            errorJson.toResponseBody("application/json".toMediaTypeOrNull())
+        )
+        val viewModel = createViewModel()
+        val effects = mutableListOf<AuthEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.effects.collect { effects += it }
+        }
+
+        viewModel.fillValidForm()
+        viewModel.onIntent(RegisterIntent.Submit)
+        advanceUntilIdle()
+
+        val expected = "correo: formato inválido · Revisa el correo"
+        assertEquals(expected, viewModel.state.value.formError)
+        assertFalse(viewModel.state.value.formError!!.contains("tr_secreto"))
+        val snackbar = effects.filterIsInstance<AuthEffect.ShowSnackbar>().single()
+        assertEquals(expected, snackbar.message)
+        assertFalse(snackbar.retry)
+    }
+
+    @Test
+    fun error422ConErrorsTopLevelMuestraCampoSaneado() = runTest {
+        val errorJson = """{"message":"Revisa los datos","errors":[{"field":"recurringExpenses[0].category","reason":"categoría requerida"}]}"""
+        fakeApi.responseToReturn = Response.error(
+            422,
+            errorJson.toResponseBody("application/json".toMediaTypeOrNull())
+        )
+        val viewModel = createViewModel()
+        val effects = mutableListOf<AuthEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.effects.collect { effects += it }
+        }
+
+        viewModel.fillValidForm()
+        viewModel.onIntent(RegisterIntent.Submit)
+        advanceUntilIdle()
+
+        val expected = "categoría del gasto: categoría requerida · Revisa los datos"
+        assertEquals(expected, viewModel.state.value.formError)
+        val snackbar = effects.filterIsInstance<AuthEffect.ShowSnackbar>().single()
+        assertEquals(expected, snackbar.message)
+        assertFalse(snackbar.retry)
     }
 
     @Test

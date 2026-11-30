@@ -61,9 +61,9 @@ fun RegisterMovementScreen(
                 Spacer(modifier = Modifier.height(24.dp))
 
                 OutlinedTextField(
-                    value = state.concept,
-                    onValueChange = { onIntent(RegisterMovementIntent.ConceptChanged(it)) },
-                    label = { Text("Concepto") },
+                    value = state.description,
+                    onValueChange = { onIntent(RegisterMovementIntent.DescriptionChanged(it)) },
+                    label = { Text("Descripción") },
                     singleLine = true,
                     shape = RoundedCornerShape(12.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -88,6 +88,36 @@ fun RegisterMovementScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                OutlinedTextField(
+                    value = state.categoryId,
+                    onValueChange = { onIntent(RegisterMovementIntent.CategoryChanged(it)) },
+                    label = { Text("ID de categoría") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = state.type,
+                    onValueChange = { onIntent(RegisterMovementIntent.TypeChanged(it)) },
+                    label = { Text("Tipo: expense, income o saving") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedTextField(
+                    value = state.occurredAt,
+                    onValueChange = { onIntent(RegisterMovementIntent.OccurredAtChanged(it)) },
+                    label = { Text("Fecha RFC3339 UTC") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                state.fieldErrors.values.forEach { error ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 state.errorMessage?.let { error ->
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(text = error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
@@ -95,15 +125,15 @@ fun RegisterMovementScreen(
 
                 Spacer(modifier = Modifier.height(24.dp))
                 Button(
-                    onClick = { onIntent(RegisterMovementIntent.SubmitMovement) },
-                    enabled = !state.isLoading,
+                    onClick = { onIntent(RegisterMovementIntent.Save) },
+                    enabled = !state.isSaving,
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(50.dp)
                 ) {
-                    if (state.isLoading) {
+                    if (state.isSaving) {
                         CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                     } else {
                         Text("Guardar Movimiento", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
