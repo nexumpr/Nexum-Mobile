@@ -21,18 +21,21 @@ implementation: completed
   - **Evidencia registrada:** Creación de `TestFixtures.kt` y `MviStateIntegrationTest.kt`; 6 pruebas unitarias aprobadas al 100%.
 - [x] **N080-T02 — Añadir pruebas Compose/instrumentadas si el entorno las admite.**
   - **Requisito:** `M080-R02` · **Plan:** `N080-P02`.
-  - **Aceptación:** Separación formal entre pruebas unitarias de estado/ViewModel en JVM (`app/src/test`) y pruebas instrumentadas de interfaz Compose (`app/src/androidTest/java/mx/nexum/app/core/ui/NexumAppShellComposeTest.kt`) con `createComposeRule()`, evaluando renderizado, accesibilidad semántica y ausencia de clics duplicados.
+   - **Aceptación:** Separación formal entre pruebas unitarias de estado/ViewModel en JVM (`app/src/test`) y pruebas instrumentadas de interfaz Compose (`app/src/androidTest/java/mx/nexum/app/core/ui/NexumAppShellComposeTest.kt`) con `createComposeRule()` / `createAndroidComposeRule<ComponentActivity>()` en el Lote A, evaluando renderizado, accesibilidad semántica y ausencia de clics duplicados.
+
   - **Pruebas:** `NexumAppShellComposeTest.kt` compilable (`app:assembleDebugAndroidTest` y `app:assembleDebug` OK).
-  - **Evidencia registrada:** Suite de pruebas instrumentadas de Compose lista para ejecución en dispositivo.
+   - **Evidencia registrada:** `NexumAppShellComposeTest.kt` más el Lote A instrumentado: `V603KeystoreHardwareInstrumentedTest.kt`, `V606GoalContributionComposeTest.kt` y `V607VoiceMovementComposeTest.kt`; `ExampleInstrumentedTest.kt` corregido al paquete `com.nexum.nexum`. `.\gradlew.bat assembleDebugAndroidTest` → BUILD SUCCESSFUL; `.\gradlew.bat connectedDebugAndroidTest` → BUILD SUCCESSFUL in 1m 35s, 9 tests, 0 fallos, 0 omitidos en `CPH2695 - 16`.
+
 - [x] **N080-T03 — Ejecutar tests y reportar cuáles son NO EJECUTADOS o fallidos.**
   - **Requisito:** `M080-R03` · **Plan:** `N080-P03`.
-  - **Aceptación:** Ejecución real de `testDebugUnitTest` (101 tests, 0 fallos), `lintDebug` (0 errores) y `assembleDebug`. Documentación explícita de `connectedDebugAndroidTest` como `NO EJECUTADO` por ausencia de emulador o dispositivo físico Android conectado en sesión headless.
-  - **Pruebas:** `.\gradlew.bat testDebugUnitTest` (101 tests en verde), `.\gradlew.bat lintDebug` (BUILD SUCCESSFUL, 0 errores), `.\gradlew.bat assembleDebug` (BUILD SUCCESSFUL).
-  - **Evidencia registrada:** Tiempos de ejecución, comandos y resultados documentados en `memoria.md` y `specs/README.md`.
+   - **Aceptación:** Ejecución real de `testDebugUnitTest` (histórico 101 tests, ampliado a 427 tests en el estado actual, 0 fallos), `lintDebug` (0 errores), `assembleDebug`, `assembleDebugAndroidTest` y `connectedDebugAndroidTest` en dispositivo autorizado.
+   - **Pruebas:** `.\gradlew.bat testDebugUnitTest` (BUILD SUCCESSFUL; 58 suites, 427 tests), `.\gradlew.bat lintDebug` (BUILD SUCCESSFUL, 0 errores/39 warnings), `.\gradlew.bat assembleDebug` (BUILD SUCCESSFUL), `.\gradlew.bat assembleDebugAndroidTest` (BUILD SUCCESSFUL), `.\gradlew.bat connectedDebugAndroidTest` (BUILD SUCCESSFUL; 9 tests).
+   - **Evidencia registrada:** Tiempos de ejecución, comandos y resultados documentados en `memoria.md` §65 y `specs/README.md`.
+
 
 ## Cierre y evidencia
-- Pruebas ejecutadas: `.\gradlew.bat testDebugUnitTest` (BUILD SUCCESSFUL, 101 tests en total, 0 fallos), `.\gradlew.bat lintDebug` (BUILD SUCCESSFUL, 0 errores) y `.\gradlew.bat assembleDebug` (BUILD SUCCESSFUL, APK generado).
-- Pruebas no ejecutadas con causa: `connectedDebugAndroidTest` (`NO EJECUTADO`: sin dispositivo físico ni emulador conectado en runner headless).
-- Tareas marcadas `[x]` con verificación real.
-- Actualización registrada en `memoria.md` y `specs/README.md`.
+- Pruebas ejecutadas: `.\gradlew.bat testDebugUnitTest` (BUILD SUCCESSFUL, 58 suites, 427 tests, 0 fallos, 0 errores), `.\gradlew.bat lintDebug` (BUILD SUCCESSFUL, 0 errores/39 warnings), `.\gradlew.bat assembleDebug` (BUILD SUCCESSFUL, APK generado), `.\gradlew.bat assembleDebugAndroidTest` (BUILD SUCCESSFUL, APK instrumentado generado) y `.\gradlew.bat connectedDebugAndroidTest` (BUILD SUCCESSFUL in 1m 35s, 9 tests, 0 fallos, 0 omitidos en `CPH2695 - 16`).
+- Pruebas no ejecutadas con causa: ninguna dentro de esta unidad tras la autorización USB.
+- Tareas marcadas `[x]` con verificación real de compilación, empaquetado y ejecución en dispositivo.
+- Actualización registrada en `memoria.md` §65 y `specs/README.md`.
 - `git push`, merge, despliegue y operaciones destructivas no ejecutadas (requieren autorización separada).

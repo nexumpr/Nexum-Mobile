@@ -7,7 +7,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,6 +16,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -32,13 +32,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import mx.nexum.app.financial.data.dto.EducationTipDto
-import mx.nexum.app.financial.data.dto.FaqItemDto
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
 fun HelpEducationScreen(
     state: HelpEducationUiState,
+    onIntent: (HelpEducationIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -131,35 +130,24 @@ fun HelpEducationScreen(
                         }
                     }
 
-                    // AWS Server Health Diagnostics Card (E072/E073)
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.85f),
-                            tonalElevation = 6.dp
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = "🏥 Estado de Salud del Servidor AWS (E072/E073)",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onSecondaryContainer
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
+                    state.errorMessage?.let { message ->
+                        item {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(18.dp),
+                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
+                                tonalElevation = 6.dp
+                            ) {
+                                Column(modifier = Modifier.padding(16.dp)) {
                                     Text(
-                                        text = "Vivacidad (Live E072): ${state.healthLive?.status?.uppercase() ?: "OK ✓"}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.tertiary
+                                        text = message,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onErrorContainer
                                     )
-                                    Text(
-                                        text = "Preparación (Ready E073): ${state.healthReady?.status?.uppercase() ?: "OK ✓"}",
-                                        style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
-                                        color = MaterialTheme.colorScheme.tertiary
-                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Button(onClick = { onIntent(HelpEducationIntent.RetryHelpData) }) {
+                                        Text("Reintentar")
+                                    }
                                 }
                             }
                         }
@@ -173,7 +161,16 @@ fun HelpEducationScreen(
                             color = MaterialTheme.colorScheme.secondary
                         )
                     }
-                    items(state.faqs.ifEmpty { listOf(FaqItemDto("1", "¿Cómo se calculan mis ahorros?", "Los ahorros se calculan restando tus gastos y aportaciones de tus ingresos.")) }) { faq ->
+                    if (state.hasLoaded && state.faqs.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No hay preguntas frecuentes disponibles.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(state.faqs) { faq ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -196,7 +193,16 @@ fun HelpEducationScreen(
                             color = MaterialTheme.colorScheme.tertiary
                         )
                     }
-                    items(state.tips.ifEmpty { listOf(EducationTipDto("1", "Regla 50/30/20", "Destina 50% a necesidades, 30% a deseos y 20% a ahorro.", "ahorro")) }) { tip ->
+                    if (state.hasLoaded && state.tips.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No hay consejos educativos disponibles.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    items(state.tips) { tip ->
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
@@ -206,7 +212,7 @@ fun HelpEducationScreen(
                             Column(modifier = Modifier.padding(16.dp)) {
                                 Text(text = tip.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Text(text = tip.content, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                Text(text = tip.content.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
                     }
@@ -220,6 +226,6 @@ fun HelpEducationScreen(
 @Composable
 private fun HelpPreview() {
     NexumTheme {
-        HelpEducationScreen(state = HelpEducationUiState())
+        HelpEducationScreen(state = HelpEducationUiState(), onIntent = {})
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -24,6 +25,11 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -32,6 +38,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -43,6 +53,14 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import mx.nexum.app.ui.theme.NexumTheme
+
+private val REGISTER_EXPENSE_CATEGORIES = listOf(
+    "Vivienda",
+    "Servicios",
+    "Transporte",
+    "Comida",
+    "Otros"
+)
 
 @Composable
 fun RegisterScreen(
@@ -282,14 +300,15 @@ fun RegisterScreen(
                                     } catch (_: Exception) {}
                                 },
                                 contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.height(32.dp)
+                                modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                             ) {
                                 Text(
-                                    text = "📄 Ver Términos y Condiciones en la Web ↗",
+                                    text = "Ver Términos y Condiciones en la web",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontWeight = FontWeight.Bold,
                                         textDecoration = TextDecoration.Underline
                                     ),
+                                    softWrap = true,
                                     color = MaterialTheme.colorScheme.primary
                                 )
                             }
@@ -332,12 +351,14 @@ fun RegisterScreen(
                             )
                         }
                     }
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
             }
         }
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ExpenseCard(
     index: Int,
@@ -345,6 +366,7 @@ private fun ExpenseCard(
     enabled: Boolean,
     onIntent: (RegisterIntent) -> Unit
 ) {
+    var categoryExpanded by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
@@ -366,32 +388,60 @@ private fun ExpenseCard(
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            Spacer(modifier = Modifier.height(12.dp))
+            OutlinedTextField(
+                value = draft.amount,
+                onValueChange = { onIntent(RegisterIntent.ExpenseChanged(index, draft.copy(amount = it))) },
+                label = { Text("Monto") },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                enabled = enabled,
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            ExposedDropdownMenuBox(
+                expanded = categoryExpanded,
+                onExpandedChange = { categoryExpanded = it },
                 modifier = Modifier.fillMaxWidth()
             ) {
                 OutlinedTextField(
-                    value = draft.amount,
-                    onValueChange = { onIntent(RegisterIntent.ExpenseChanged(index, draft.copy(amount = it))) },
-                    label = { Text("Monto") },
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    enabled = enabled,
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
                     value = draft.category,
-                    onValueChange = { onIntent(RegisterIntent.ExpenseChanged(index, draft.copy(category = it))) },
+                    onValueChange = {},
                     label = { Text("Categoría") },
+                    readOnly = true,
                     singleLine = true,
                     enabled = enabled,
+                    trailingIcon = {
+                        ExposedDropdownMenuDefaults.TrailingIcon(expanded = categoryExpanded)
+                    },
                     shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
+                        .fillMaxWidth()
                 )
+                ExposedDropdownMenu(
+                    expanded = categoryExpanded,
+                    onDismissRequest = { categoryExpanded = false },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    REGISTER_EXPENSE_CATEGORIES.forEach { category ->
+                        DropdownMenuItem(
+                            text = { Text(category) },
+                            onClick = {
+                                onIntent(
+                                    RegisterIntent.ExpenseChanged(
+                                        index,
+                                        draft.copy(category = category, categoryId = category)
+                                    )
+                                )
+                                categoryExpanded = false
+                            }
+                        )
+                    }
+                }
             }
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End

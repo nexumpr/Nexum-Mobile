@@ -3,10 +3,10 @@ package mx.nexum.app.auth.ui
 data class ExpenseDraft(
     val concept: String = "",
     val amount: String = "",
-    val category: String = "Servicios",
+    val category: String = "Vivienda",
     val frequency: String = "monthly",
     val type: String = "fixed",
-    val categoryId: String = ""
+    val categoryId: String = "Vivienda"
 )
 
 data class RegisterUiState(
@@ -19,6 +19,7 @@ data class RegisterUiState(
     val incomeFrequency: String = "monthly",
     val expenses: List<ExpenseDraft> = emptyList(),
     val termsAccepted: Boolean = false,
+    val privacyNoticeVersion: String = "",
     val isLoading: Boolean = false,
     val isSuccess: Boolean = false,
     val nameError: String? = null,

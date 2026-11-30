@@ -30,6 +30,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.File
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginViewModelTest {
@@ -73,6 +74,14 @@ class LoginViewModelTest {
         Dispatchers.resetMain()
     }
 
+    private fun projectRoot(): File {
+        var current: File? = File(System.getProperty("user.dir") ?: ".")
+        while (current != null && !File(current, "settings.gradle.kts").exists()) {
+            current = current.parentFile
+        }
+        return current ?: File(".")
+    }
+
     private fun successRepository() = FakeAuthRepository(AuthResult.Success(LoginOutcome(session())))
 
     private fun invalidCredentialsRepository(attemptsRemaining: Int? = 4) = FakeAuthRepository(
@@ -106,6 +115,38 @@ class LoginViewModelTest {
         assertEquals(1, repository.loginCalls)
         assertEquals("alex@example.com", repository.lastRequest?.email)
         assertEquals("Pixel Test", repository.lastRequest?.deviceName)
+    }
+
+    @Test
+    fun accesoDemoNoHaceLoginYEmiteNavegacionDeInvitado() = runTest {
+        val repository = successRepository()
+        val viewModel = LoginViewModel(repository = repository, deviceName = "Pixel Test")
+        val effects = mutableListOf<AuthEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.effects.collect { effects += it } }
+
+        viewModel.onIntent(LoginIntent.StartGuestDemo)
+        advanceUntilIdle()
+
+        assertEquals(listOf<AuthEffect>(AuthEffect.NavigateToGuestDemo), effects)
+        assertEquals(0, repository.loginCalls)
+        assertFalse(viewModel.state.value.isLoading)
+    }
+
+    @Test
+    fun loginNoConsultaDemoBootstrapNiActivaGate() {
+        val authFlow = File(
+            projectRoot(),
+            "app/src/main/java/mx/nexum/app/auth/ui/AuthFlow.kt"
+        ).readText()
+        val viewModel = File(
+            projectRoot(),
+            "app/src/main/java/mx/nexum/app/auth/ui/LoginViewModel.kt"
+        ).readText()
+
+        assertFalse(authFlow.contains("getDemoBootstrap"))
+        assertFalse(authFlow.contains("DemoModeGate"))
+        assertFalse(viewModel.contains("getDemoBootstrap"))
+        assertFalse(viewModel.contains("DemoModeGate"))
     }
 
     @Test

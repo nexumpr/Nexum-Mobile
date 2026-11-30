@@ -1,7 +1,10 @@
 package mx.nexum.app.financial.ui
 
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import mx.nexum.app.auth.data.AuthErrorKind
 import mx.nexum.app.auth.data.AuthResult
 import mx.nexum.app.core.mvi.MviViewModel
 import mx.nexum.app.core.mvi.UiEffect
@@ -17,6 +20,8 @@ data class ProfileUiState(
     val emailVerified: Boolean = false,
     val createdAt: String = "",
     val profileVersion: Int = 1,
+    val profileEtag: String? = null,
+    val preferencesEtag: String? = null,
     val language: String = "es",
     val timezone: String = "America/Mexico_City",
     val exportData: UserExportResponse? = null,
@@ -24,7 +29,8 @@ data class ProfileUiState(
     val exportError: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-    val successMessage: String? = null
+    val successMessage: String? = null,
+    val conflictMessage: String? = null
 ) : UiState
 
 sealed interface ProfileIntent : UiIntent {
@@ -34,6 +40,7 @@ sealed interface ProfileIntent : UiIntent {
     data class TimezoneChanged(val value: String) : ProfileIntent
     data object SubmitUpdate : ProfileIntent
     data object OpenExport : ProfileIntent
+    data object CancelExport : ProfileIntent
 }
 
 @Suppress("unused")
@@ -50,6 +57,8 @@ class ProfileViewModel(
     var isLoaded = false
         private set
 
+    private var exportJob: Job? = null
+
     init {
         onIntent(ProfileIntent.LoadProfile)
     }
@@ -65,6 +74,7 @@ class ProfileViewModel(
                 loadExportData()
                 emitEffect(ProfileEffect.OpenExportOverlay)
             }
+            ProfileIntent.CancelExport -> cancelExport()
         }
     }
 
@@ -94,7 +104,8 @@ class ProfileViewModel(
                             displayName = profileResult.data.displayName ?: "",
                             emailVerified = profileResult.data.emailVerified ?: false,
                             createdAt = profileResult.data.createdAt ?: "",
-                            profileVersion = profileResult.data.version ?: 1
+                            profileVersion = profileResult.data.version ?: 1,
+                            profileEtag = "\"v${profileResult.data.version ?: 1}\""
                         )
                     }
                 }
@@ -107,7 +118,8 @@ class ProfileViewModel(
                 setState {
                     copy(
                         language = prefResult.data.resolvedLanguage(language),
-                        timezone = prefResult.data.resolvedTimezone(timezone)
+                        timezone = prefResult.data.resolvedTimezone(timezone),
+                        preferencesEtag = "\"v${prefResult.data.version ?: 1}\""
                     )
                 }
             }
@@ -115,17 +127,36 @@ class ProfileViewModel(
     }
 
     private fun loadExportData() {
-        viewModelScope.launch {
+        exportJob?.cancel()
+        exportJob = viewModelScope.launch {
             setState { copy(isExportLoading = true, exportError = null) }
-            when (val result = financialRepository.getUserExport()) {
-                is AuthResult.Success -> {
-                    setState { copy(isExportLoading = false, exportData = result.data) }
+            try {
+                when (val result = financialRepository.getUserExportAll()) {
+                    is AuthResult.Success -> {
+                        setState { copy(isExportLoading = false, exportData = result.data) }
+                    }
+                    is AuthResult.Failure -> {
+                        setState { copy(isExportLoading = false, exportError = result.error.message) }
+                    }
                 }
-                is AuthResult.Failure -> {
-                    setState { copy(isExportLoading = false, exportError = result.error.message) }
-                }
+            } catch (cancellation: CancellationException) {
+                throw cancellation
+            } catch (error: Throwable) {
+                setState { copy(isExportLoading = false, exportError = "No fue posible generar el volcado de datos.") }
             }
         }
+    }
+
+    fun cancelExport() {
+        exportJob?.cancel()
+        exportJob = null
+        setState { copy(isExportLoading = false) }
+    }
+
+    override fun onCleared() {
+        exportJob?.cancel()
+        exportJob = null
+        super.onCleared()
     }
 
     private fun updateProfile() {
@@ -135,17 +166,46 @@ class ProfileViewModel(
         }
 
         viewModelScope.launch {
+            val profileEtag = currentState.profileEtag
+            val preferencesEtag = currentState.preferencesEtag
+            if (profileEtag.isNullOrBlank() || preferencesEtag.isNullOrBlank()) {
+                loadProfile()
+                setState { copy(conflictMessage = "Se cargó la versión vigente. Confirma tu edición para guardar.") }
+                return@launch
+            }
+
             setState { copy(isLoading = true, errorMessage = null, successMessage = null) }
-            val updateResult = financialRepository.updateProfile(currentState.displayName)
-            val prefResult = financialRepository.updatePreferences(currentState.language, currentState.timezone)
+            val updateResult = financialRepository.updateProfile(currentState.displayName, profileEtag)
+            val prefResult = financialRepository.updatePreferences(currentState.language, currentState.timezone, preferencesEtag)
 
             if (updateResult is AuthResult.Success && prefResult is AuthResult.Success) {
-                setState { copy(isLoading = false, successMessage = "Perfil y preferencias actualizados con éxito.") }
+                setState {
+                    copy(
+                        isLoading = false,
+                        successMessage = "Perfil y preferencias actualizados con éxito.",
+                        conflictMessage = null,
+                        profileEtag = "\"v${updateResult.data.version ?: 1}\"",
+                        preferencesEtag = "\"v${prefResult.data.version ?: 1}\""
+                    )
+                }
                 emitEffect(ProfileEffect.ShowToast("Perfil actualizado con éxito."))
-                loadProfile()
             } else {
-                val errorMsg = (updateResult as? AuthResult.Failure)?.error?.message ?: (prefResult as? AuthResult.Failure)?.error?.message ?: "Error al actualizar perfil."
-                setState { copy(isLoading = false, errorMessage = errorMsg) }
+                val failure = (updateResult as? AuthResult.Failure) ?: (prefResult as? AuthResult.Failure)
+                if (failure != null && (failure.error.kind == AuthErrorKind.CONFLICT || failure.error.statusCode == 412)) {
+                    loadProfile()
+                    setState {
+                        copy(
+                            isLoading = false,
+                            errorMessage = null,
+                            conflictMessage = "El perfil fue modificado en el servidor. Se cargó la versión actual; confirma tu edición sobre esa versión."
+                        )
+                    }
+                } else {
+                    val errorMsg = (updateResult as? AuthResult.Failure)?.error?.message
+                        ?: (prefResult as? AuthResult.Failure)?.error?.message
+                        ?: "Error al actualizar perfil."
+                    setState { copy(isLoading = false, errorMessage = errorMsg) }
+                }
             }
         }
     }

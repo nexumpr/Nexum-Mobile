@@ -1,0 +1,1 @@
+{"error":{"code":"SERVICE_UNAVAILABLE","message":"Ready sintético no disponible","details":{"probe":"ready"},"traceId":"tr_synthetic_health_ready_503"}}

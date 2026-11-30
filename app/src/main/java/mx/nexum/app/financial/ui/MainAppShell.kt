@@ -1,6 +1,16 @@
 package mx.nexum.app.financial.ui
 
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Context
+import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -16,6 +26,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -37,11 +48,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import compose.icons.TablerIcons
@@ -54,8 +67,11 @@ import compose.icons.tablericons.Settings
 import compose.icons.tablericons.Target
 import compose.icons.tablericons.User
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import mx.nexum.app.auth.data.AuthRepository
 import mx.nexum.app.auth.data.AuthRepositoryImpl
+import mx.nexum.app.auth.data.AuthResult
 import mx.nexum.app.auth.data.RetrofitAuthRepositoryApi
 import mx.nexum.app.auth.data.SharedTokenStorage
 import mx.nexum.app.auth.data.TokenStorage
@@ -67,8 +83,17 @@ import mx.nexum.app.auth.ui.ConfirmEmailVerificationViewModel
 import mx.nexum.app.auth.ui.EmailVerificationViewModel
 import mx.nexum.app.auth.ui.SessionsIntent
 import mx.nexum.app.auth.ui.SessionsViewModel
+import mx.nexum.app.core.di.DefaultAppContainer
+import mx.nexum.app.core.push.PushTokenRegistrar
+import mx.nexum.app.financial.data.DemoModeGate
 import mx.nexum.app.financial.data.FinancialRepository
+import mx.nexum.app.financial.data.GatedFinancialRepository
+import mx.nexum.app.financial.data.GuestDemoData
+import mx.nexum.app.financial.data.GuestDemoFinancialRepository
 import mx.nexum.app.financial.data.network.FinancialApiService
+import mx.nexum.app.financial.session.DemoExitTarget
+import mx.nexum.app.financial.session.DemoSessionController
+import mx.nexum.app.financial.session.rememberDemoSession
 
 sealed class MainTab(val title: String, val icon: ImageVector) {
     object Summary : MainTab("Resumen", TablerIcons.Home)
@@ -83,7 +108,9 @@ sealed class MainTab(val title: String, val icon: ImageVector) {
 
 class FinancialViewModelFactory(
     private val financialRepository: FinancialRepository,
+    private val bootstrapRepository: FinancialRepository = financialRepository,
     private val tokenStorage: TokenStorage,
+    private val authRepository: AuthRepository,
     private val onThemeChanged: (Boolean) -> Unit
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
@@ -91,19 +118,37 @@ class FinancialViewModelFactory(
         return when {
             modelClass.isAssignableFrom(FinancialSummaryViewModel::class.java) -> FinancialSummaryViewModel(financialRepository) as T
             modelClass.isAssignableFrom(MovementsListViewModel::class.java) -> MovementsListViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(RegisterMovementViewModel::class.java) -> RegisterMovementViewModel(financialRepository) as T
             modelClass.isAssignableFrom(RecurringPaymentsViewModel::class.java) -> RecurringPaymentsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(GoalsViewModel::class.java) -> GoalsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(BudgetsViewModel::class.java) -> BudgetsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(ProfileViewModel::class.java) -> ProfileViewModel(financialRepository) as T
             modelClass.isAssignableFrom(PrivacyNoticeViewModel::class.java) -> PrivacyNoticeViewModel(financialRepository) as T
             modelClass.isAssignableFrom(HelpEducationViewModel::class.java) -> HelpEducationViewModel(financialRepository) as T
-            modelClass.isAssignableFrom(SettingsViewModel::class.java) -> SettingsViewModel(tokenStorage, onThemeChanged, financialRepository) as T
+            modelClass.isAssignableFrom(SettingsViewModel::class.java) -> SettingsViewModel(tokenStorage, onThemeChanged, bootstrapRepository, authRepository) as T
             modelClass.isAssignableFrom(AnalyticsViewModel::class.java) -> AnalyticsViewModel(financialRepository) as T
-            modelClass.isAssignableFrom(NotificationsViewModel::class.java) -> NotificationsViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(NotificationsViewModel::class.java) -> NotificationsViewModel(financialRepository, tokenStorage) as T
             modelClass.isAssignableFrom(RemindersViewModel::class.java) -> RemindersViewModel(financialRepository) as T
             else -> throw IllegalArgumentException("Unknown ViewModel class: ${modelClass.name}")
         }
     }
+}
+
+private class AccountDeletionCleanup {
+    var delegate: suspend () -> Unit = {}
+    suspend fun run() = delegate()
+}
+
+@SuppressLint("MissingPermission")
+private fun hasActiveNetwork(context: Context): Boolean = try {
+    val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return true
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ||
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) ||
+        capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)
+} catch (_: SecurityException) {
+    true
 }
 
 @Composable
@@ -111,40 +156,67 @@ fun MainAppShell(
     modifier: Modifier = Modifier,
     isDarkTheme: Boolean = true,
     onThemeChanged: (Boolean) -> Unit = {},
-    onLogout: () -> Unit = {}
+    onLogout: () -> Unit = {},
+    demoSession: DemoSessionController? = null,
+    guestDemo: Boolean = false,
+    onExitDemo: (DemoExitTarget) -> Unit = {}
 ) {
     var selectedTab by remember { mutableStateOf<MainTab>(MainTab.Summary) }
     var activeOverlay by remember { mutableStateOf<String?>(null) } // "privacy", "help", "sessions", "confirm_email", "notifications", "reminders", "voice", "export"
+    var openManualMovementDialog by remember { mutableStateOf(false) }
+    var piggyCelebrationKey by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
-    BackHandler(enabled = activeOverlay != null || selectedTab != MainTab.Summary) {
-        if (activeOverlay != null) {
-            activeOverlay = null
-        } else if (selectedTab != MainTab.Summary) {
-            selectedTab = MainTab.Summary
-        }
+    val context = LocalContext.current
+    val fallbackDemoSession = rememberDemoSession(context)
+    val activeDemoSession = demoSession ?: fallbackDemoSession
+    val accountDeletionCleanup = remember { AccountDeletionCleanup() }
+
+    val tokenStorage = SharedTokenStorage.instance
+    val baseFinancialRepository = remember {
+        FinancialRepository.create(
+            NetworkModule.retrofit.create(FinancialApiService::class.java),
+            tokenStorage
+        ) { accountDeletionCleanup.run() }
+    }
+    val demoModeGate = remember(activeDemoSession) {
+        DemoModeGate().also { activeDemoSession.bindGate(it) }
+    }
+    val gatedFinancialRepository = remember(baseFinancialRepository, demoModeGate) {
+        GatedFinancialRepository(baseFinancialRepository, demoModeGate)
+    }
+    val financialRepository = remember(gatedFinancialRepository, demoModeGate) {
+        GuestDemoFinancialRepository(gatedFinancialRepository, demoModeGate, GuestDemoData)
     }
 
     val authRepository = remember {
         AuthRepositoryImpl(
-            RetrofitAuthRepositoryApi(),
-            SharedTokenStorage.instance
+            api = RetrofitAuthRepositoryApi(),
+            tokenStorage = SharedTokenStorage.instance,
+            revokePushToken = { deviceRegistrationId ->
+                when (val result = financialRepository.deletePushToken(deviceRegistrationId)) {
+                    is AuthResult.Success -> true
+                    is AuthResult.Failure -> result.error.statusCode == 404
+                }
+            },
+            hasNetwork = { hasActiveNetwork(context) },
+            onLocalCleanup = {
+                (context.applicationContext as? DefaultAppContainer)?.cacheManager?.clearAll()
+            }
         )
     }
 
-    val financialRepository = remember {
-        FinancialRepository.create(
-            NetworkModule.retrofit.create(FinancialApiService::class.java),
-            SharedTokenStorage.instance
-        )
+    LaunchedEffect(authRepository) {
+        accountDeletionCleanup.delegate = { authRepository.purgeLocalState() }
     }
 
     val factory = remember {
-        FinancialViewModelFactory(financialRepository, SharedTokenStorage.instance, onThemeChanged)
+        FinancialViewModelFactory(financialRepository, baseFinancialRepository, SharedTokenStorage.instance, authRepository, onThemeChanged)
     }
 
     val summaryViewModel: FinancialSummaryViewModel = viewModel(factory = factory)
     val movementsViewModel: MovementsListViewModel = viewModel(factory = factory)
+    val registerViewModel: RegisterMovementViewModel = viewModel(factory = factory)
     val recurringViewModel: RecurringPaymentsViewModel = viewModel(factory = factory)
     val goalsViewModel: GoalsViewModel = viewModel(factory = factory)
     val budgetsViewModel: BudgetsViewModel = viewModel(factory = factory)
@@ -156,12 +228,75 @@ fun MainAppShell(
     val privacyViewModel: PrivacyNoticeViewModel = viewModel(factory = factory)
     val helpViewModel: HelpEducationViewModel = viewModel(factory = factory)
 
+    fun exitDemo(target: DemoExitTarget? = null) {
+        val exitTarget = activeDemoSession.exit(target ?: DemoExitTarget.LOGIN)
+        demoModeGate.deactivate()
+        settingsViewModel.onIntent(SettingsIntent.SetDemoActive(false))
+        activeOverlay = null
+        if (exitTarget != null) onExitDemo(exitTarget)
+    }
+
+    BackHandler(enabled = activeOverlay != null || selectedTab != MainTab.Summary) {
+        if (activeOverlay != null) {
+            activeOverlay = null
+        } else if (selectedTab != MainTab.Summary) {
+            selectedTab = MainTab.Summary
+        }
+    }
+
     val sessionsViewModel: SessionsViewModel = viewModel { SessionsViewModel(authRepository) }
     val emailVerificationViewModel: EmailVerificationViewModel = viewModel { EmailVerificationViewModel(authRepository, SharedTokenStorage.instance) }
     val confirmEmailVerificationViewModel: ConfirmEmailVerificationViewModel = viewModel { ConfirmEmailVerificationViewModel(authRepository, SharedTokenStorage.instance) }
 
+    fun openVoiceOverlay() {
+        registerViewModel.onIntent(RegisterMovementIntent.Reset)
+        scope.launch {
+            when (val result = financialRepository.getCategories()) {
+                is AuthResult.Success -> registerViewModel.onIntent(
+                    RegisterMovementIntent.CategoriesLoaded(result.data.filter { it.isActive })
+                )
+
+                is AuthResult.Failure -> registerViewModel.onIntent(
+                    RegisterMovementIntent.CategoriesLoaded(emptyList())
+                )
+            }
+        }
+        activeOverlay = "voice"
+    }
+
+    fun openManualMovement() {
+        selectedTab = MainTab.Movements
+        movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+        openManualMovementDialog = true
+    }
+
+    fun registerPushToken() {
+        scope.launch {
+            val token = PushTokenRegistrar.currentToken() ?: return@launch
+            notificationsViewModel.onIntent(NotificationsIntent.RegisterPushToken(token))
+        }
+    }
+
+    val requestNotificationPermission = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) registerPushToken()
+    }
+
+    LaunchedEffect(Unit) {
+        if (tokenStorage.current() == null) return@LaunchedEffect
+        val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        if (permissionGranted) {
+            registerPushToken()
+        } else {
+            requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
     val summaryState by summaryViewModel.uiState.collectAsState()
     val movementsState by movementsViewModel.uiState.collectAsState()
+    val registerState by registerViewModel.uiState.collectAsState()
     val recurringState by recurringViewModel.uiState.collectAsState()
     val goalsState by goalsViewModel.uiState.collectAsState()
     val budgetsState by budgetsViewModel.uiState.collectAsState()
@@ -180,7 +315,9 @@ fun MainAppShell(
     // Refresh data whenever tab changes
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
-            MainTab.Summary -> {}
+            MainTab.Summary -> {
+                if (!analyticsViewModel.isLoaded) analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+            }
             MainTab.Movements -> movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
             MainTab.Recurring -> recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
             MainTab.Goals -> goalsViewModel.onIntent(GoalsIntent.LoadGoals)
@@ -196,12 +333,33 @@ fun MainAppShell(
         settingsViewModel.onIntent(SettingsIntent.ToggleTheme(isDarkTheme))
     }
 
+    LaunchedEffect(guestDemo, activeDemoSession) {
+        if (guestDemo) {
+            activeDemoSession.startGuestDemo()
+            settingsViewModel.onIntent(SettingsIntent.SetDemoActive(true))
+        }
+    }
+
     LaunchedEffect(settingsViewModel) {
         settingsViewModel.effects.collect { effect ->
             when (effect) {
-                SettingsEffect.NavigateToLogin -> onLogout()
+                SettingsEffect.NavigateToLogin -> {
+                    exitDemo()
+                    onLogout()
+                }
                 SettingsEffect.NavigateToPrivacy -> activeOverlay = "privacy"
                 SettingsEffect.NavigateToHelp -> activeOverlay = "help"
+                SettingsEffect.NavigateToDemo -> {
+                    activeDemoSession.startSettingsDemo()
+                    demoModeGate.activate()
+                    settingsViewModel.onIntent(SettingsIntent.SetDemoActive(true))
+                    selectedTab = MainTab.Summary
+                    activeOverlay = null
+                }
+                SettingsEffect.NavigateToReminders -> {
+                    remindersViewModel.loadReminders()
+                    activeOverlay = "reminders"
+                }
                 SettingsEffect.NavigateToExport -> {
                     profileViewModel.onIntent(ProfileIntent.OpenExport)
                     activeOverlay = "export"
@@ -210,7 +368,7 @@ fun MainAppShell(
                     sessionsViewModel.onIntent(SessionsIntent.LoadSessions)
                     activeOverlay = "sessions"
                 }
-                else -> {}
+                is SettingsEffect.ShowToast -> Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -220,6 +378,34 @@ fun MainAppShell(
             when (effect) {
                 ProfileEffect.OpenExportOverlay -> activeOverlay = "export"
                 else -> {}
+            }
+        }
+    }
+
+    LaunchedEffect(registerViewModel) {
+        registerViewModel.effects.collect { effect ->
+            when (effect) {
+                is RegisterMovementEffect.MovementRegistered -> {
+                    movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                    summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary)
+                    analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                }
+
+                RegisterMovementEffect.CloseReview -> {
+                    activeOverlay = null
+                    registerViewModel.onIntent(RegisterMovementIntent.Reset)
+                }
+
+                else -> {}
+            }
+        }
+    }
+
+    LaunchedEffect(goalsViewModel) {
+        goalsViewModel.effects.collect { effect ->
+            if (effect is GoalsEffect.ContributionCommitted) {
+                piggyCelebrationKey++
+                delay(1600)
             }
         }
     }
@@ -255,10 +441,9 @@ fun MainAppShell(
                         MainTab.Goals,
                         MainTab.Budgets,
                         MainTab.Analytics,
-                        MainTab.Profile,
-                        MainTab.Settings
+                        MainTab.Profile
                     )
-                    tabs.forEach { tab ->
+                    tabs.forEachIndexed { index, tab ->
                         NavigationBarItem(
                             icon = {
                                 Icon(
@@ -276,9 +461,31 @@ fun MainAppShell(
                                 unselectedIconColor = Color(0xFF94A3B8),
                                 selectedTextColor = Color(0xFF0EA5E9),
                                 unselectedTextColor = Color(0xFF94A3B8),
-                                indicatorColor = Color(0xFF1E2433) // Physical metallic button bevel
+                                indicatorColor = Color(0xFF1E2433)
                             )
                         )
+                        if (index == 2) {
+                            NavigationBarItem(
+                                icon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Mic,
+                                        contentDescription = "Registrar por voz",
+                                        modifier = Modifier.size(24.dp)
+                                    )
+                                },
+                                label = null,
+                                alwaysShowLabel = false,
+                                selected = activeOverlay == "voice",
+                                onClick = ::openVoiceOverlay,
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = MaterialTheme.colorScheme.primary,
+                                    unselectedIconColor = MaterialTheme.colorScheme.primary,
+                                    selectedTextColor = MaterialTheme.colorScheme.primary,
+                                    unselectedTextColor = MaterialTheme.colorScheme.primary,
+                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer
+                                )
+                            )
+                        }
                     }
                 }
             }
@@ -297,10 +504,29 @@ fun MainAppShell(
                 label = "TabTransition"
             ) { tab ->
                 when (tab) {
-                    MainTab.Summary -> FinancialSummaryScreen(state = summaryState)
-                    MainTab.Movements -> MovementsScreen(state = movementsState, onIntent = movementsViewModel::onIntent)
+                    MainTab.Summary -> FinancialSummaryScreen(
+                        state = summaryState,
+                        displayName = if (guestDemo) "Invitado" else profileState.displayName,
+                        accountStatus = if (profileState.emailVerified) "Cuenta verificada" else "Verificación pendiente",
+                        demoActive = settingsState.demoActive,
+                        demoScope = settingsState.demoScope,
+                        guestDemo = guestDemo,
+                        onOpenSettings = { selectedTab = MainTab.Settings },
+                        onCreateAccount = { exitDemo(DemoExitTarget.REGISTER) },
+                        onExitDemo = { exitDemo(DemoExitTarget.LOGIN) }
+                    )
+                    MainTab.Movements -> MovementsScreen(
+                        state = movementsState,
+                        onIntent = movementsViewModel::onIntent,
+                        requestAddMovement = openManualMovementDialog,
+                        onAddMovementConsumed = { openManualMovementDialog = false }
+                    )
                     MainTab.Recurring -> RecurringPaymentsScreen(state = recurringState, onIntent = recurringViewModel::onIntent)
-                    MainTab.Goals -> GoalsScreen(state = goalsState, onIntent = goalsViewModel::onIntent)
+                    MainTab.Goals -> GoalsScreen(
+                        state = goalsState,
+                        onIntent = goalsViewModel::onIntent,
+                        celebrationKey = piggyCelebrationKey
+                    )
                     MainTab.Budgets -> BudgetsScreen(state = budgetsState, onIntent = budgetsViewModel::onIntent)
                     MainTab.Analytics -> AnalyticsScreen(state = analyticsState, onIntent = analyticsViewModel::onIntent)
                     MainTab.Profile -> ProfileScreen(
@@ -314,32 +540,21 @@ fun MainAppShell(
                 }
             }
 
-            // Top-right FAB for Notifications & Voice Assistant (E061, E075)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(16.dp),
                 contentAlignment = Alignment.TopEnd
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SmallFloatingActionButton(
-                        onClick = {
-                            notificationsViewModel.loadNotifications()
-                            activeOverlay = "notifications"
-                        },
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                        contentColor = MaterialTheme.colorScheme.primary
-                    ) {
-                        Icon(Icons.Default.Notifications, contentDescription = "Bandeja de Notificaciones (E061)")
-                    }
-
-                    SmallFloatingActionButton(
-                        onClick = { activeOverlay = "voice" },
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.secondary
-                    ) {
-                        Text("🎙️", style = MaterialTheme.typography.titleMedium)
-                    }
+                SmallFloatingActionButton(
+                    onClick = {
+                        notificationsViewModel.loadNotifications()
+                        activeOverlay = "notifications"
+                    },
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                    contentColor = MaterialTheme.colorScheme.primary
+                ) {
+                    Icon(Icons.Default.Notifications, contentDescription = "Bandeja de Notificaciones")
                 }
             }
 
@@ -356,11 +571,18 @@ fun MainAppShell(
                             Box(modifier = Modifier.weight(1f)) {
                                 when (activeOverlay) {
                                     "privacy" -> PrivacyNoticeScreen(state = privacyState, onIntent = privacyViewModel::onIntent)
-                                    "help" -> HelpEducationScreen(state = helpState)
+                                    "help" -> HelpEducationScreen(
+                                        state = helpState,
+                                        onIntent = { helpViewModel.onIntent(it) }
+                                    )
                                     "notifications" -> NotificationsScreen(state = notificationsState, onIntent = notificationsViewModel::onIntent)
                                     "reminders" -> RemindersScreen(state = remindersState, onIntent = remindersViewModel::onIntent)
                                     "export" -> ExportDataDialog(
                                         onDismiss = { activeOverlay = null },
+                                        onCancel = {
+                                            profileViewModel.onIntent(ProfileIntent.CancelExport)
+                                            activeOverlay = null
+                                        },
                                         exportData = profileState.exportData,
                                         isLoading = profileState.isExportLoading,
                                         errorMessage = profileState.exportError
@@ -386,25 +608,17 @@ fun MainAppShell(
                                         }
                                     )
                                     "voice" -> VoiceAssistantDialog(
+                                        state = registerState,
                                         onDismiss = { activeOverlay = null },
                                         onParseVoice = { text, callback ->
                                             scope.launch {
-                                                when (val res = financialRepository.parseVoice(text)) {
-                                                    is mx.nexum.app.auth.data.AuthResult.Success -> callback(res.data, null)
-                                                    is mx.nexum.app.auth.data.AuthResult.Failure -> callback(null, res.error.message)
+                                                when (val res = financialRepository.parseVoice(text, "es-MX")) {
+                                                    is AuthResult.Success -> callback(res.data, null)
+                                                    is AuthResult.Failure -> callback(null, res.error.message)
                                                 }
                                             }
                                         },
-                                        onConfirmMovement = { description, amount ->
-                                            movementsViewModel.onIntent(
-                                                MovementsListIntent.CreateMovement(
-                                                    description = description,
-                                                    amount = amount,
-                                                    categoryId = "otros",
-                                                    type = "expense"
-                                                )
-                                            )
-                                        }
+                                        onIntent = registerViewModel::onIntent
                                     )
                                 }
                             }

@@ -229,7 +229,7 @@ private fun BudgetUsageCard(usage: BudgetUsageDto) {
                     Text(
                         text = "⚠️ ¡PRESUPUESTO EXCEDIDO EN $${String.format(java.util.Locale.US, "%.2f", used - limit)} MXN!",
                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = Color.White,
+                        color = MaterialTheme.colorScheme.onError,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
@@ -243,7 +243,7 @@ private fun BudgetUsageCard(usage: BudgetUsageDto) {
                 Text(
                     text = usage.categoryId.uppercase(),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "$displayPercent%",

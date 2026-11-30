@@ -61,3 +61,6 @@ fun NexumTheme(
         content = content
     )
 }
+
+val MaterialTheme.neonMagenta: Color
+    @Composable get() = if (colorScheme.background.red < 0.1f) HifiMagenta else AeroMagentaDark

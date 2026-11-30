@@ -198,6 +198,7 @@ class RetryAndFallbackContractTest {
             is HttpErrorType.Forbidden,
             is HttpErrorType.NotFound,
             is HttpErrorType.Conflict,
+            is HttpErrorType.PreconditionFailed,
             is HttpErrorType.UnprocessableEntity,
             is HttpErrorType.Other -> ContractAction.ABORT
             is HttpErrorType.Unauthorized -> ContractAction.REFRESH

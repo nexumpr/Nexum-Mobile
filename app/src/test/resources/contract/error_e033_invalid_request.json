@@ -1,0 +1,1 @@
+{"error":{"code":"INVALID_REQUEST","message":"solicitud no completada","details":[{"field":"startDate","reason":"debe tener formato YYYY-MM-DD"}],"traceId":"tr_synthetic_e033"}}

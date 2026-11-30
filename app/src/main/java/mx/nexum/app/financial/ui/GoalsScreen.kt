@@ -49,6 +49,7 @@ import mx.nexum.app.ui.theme.NexumTheme
 fun GoalsScreen(
     state: GoalsUiState,
     onIntent: (GoalsIntent) -> Unit,
+    celebrationKey: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
@@ -90,7 +91,11 @@ fun GoalsScreen(
                 ),
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(onClick = { onIntent(GoalsIntent.OpenContributionDialog(null)) }) {
+                Text("Aportar a varias metas")
+            }
+            Spacer(modifier = Modifier.height(8.dp))
 
             state.errorMessage?.let { err ->
                 Surface(
@@ -136,7 +141,10 @@ fun GoalsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(state.goals) { goal ->
-                        GoalCard(goal = goal)
+                        GoalCard(
+                            goal = goal,
+                            onContribute = { goalId -> onIntent(GoalsIntent.OpenContributionDialog(goalId)) }
+                        )
                     }
                 }
             }
@@ -206,11 +214,104 @@ fun GoalsScreen(
                 }
             )
         }
+
+        if (state.showContributionDialog) {
+            AlertDialog(
+                onDismissRequest = { onIntent(GoalsIntent.CloseContributionDialog) },
+                title = { Text("Aportación a metas", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = state.contributionAmount,
+                            onValueChange = { onIntent(GoalsIntent.UpdateContributionAmount(it)) },
+                            label = { Text("Monto total (ej. 100.00)") },
+                            singleLine = true,
+                            enabled = !state.isCommitting,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        state.contributionAllocations.forEach { (goalId, amount) ->
+                            val goalName = state.goals.firstOrNull { it.id == goalId }?.name ?: goalId
+                            OutlinedTextField(
+                                value = amount,
+                                onValueChange = {
+                                    onIntent(GoalsIntent.UpdateContributionAllocation(goalId, it))
+                                },
+                                label = { Text("Asignación: $goalName") },
+                                singleLine = true,
+                                enabled = !state.isCommitting,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                        state.contributionValidationError?.let { error ->
+                            Text(
+                                text = "Validación: $error",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        state.contributionError?.let { error ->
+                            Text(
+                                text = "Error: $error",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                        state.contributionPreview?.let { preview ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant
+                            ) {
+                                Column(modifier = Modifier.padding(12.dp)) {
+                                    Text("Vista previa", fontWeight = FontWeight.Bold)
+                                    preview.allocations.forEach { allocation ->
+                                        val goalName = state.goals.firstOrNull { it.id == allocation.goalId }?.name
+                                            ?: allocation.goalId
+                                        Text("• $goalName: ${allocation.amount}")
+                                    }
+                                    Text("Restante: ${preview.remaining}")
+                                    Text("Confirmable: ${if (preview.canCommit) "Sí" else "No"}")
+                                }
+                            }
+                        }
+                        if (state.isPreviewing || state.isCommitting) {
+                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = { onIntent(GoalsIntent.ConfirmContribution) },
+                        enabled = state.canConfirmContribution
+                    ) {
+                        Text(if (state.isCommitting) "Confirmando..." else "Confirmar aportación")
+                    }
+                },
+                dismissButton = {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextButton(
+                            onClick = { onIntent(GoalsIntent.PreviewContribution) },
+                            enabled = !state.isPreviewing && !state.isCommitting
+                        ) {
+                            Text("Previsualizar")
+                        }
+                        TextButton(
+                            onClick = { onIntent(GoalsIntent.CloseContributionDialog) },
+                            enabled = !state.isCommitting
+                        ) {
+                            Text("Cancelar")
+                        }
+                    }
+                }
+            )
+        }
+
+        PiggyBankCelebration(celebrationKey = celebrationKey)
     }
 }
 
 @Composable
-private fun GoalCard(goal: GoalOleada2Dto) {
+private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit) {
     val saved = goal.savedAmount.toDoubleOrNull() ?: 0.0
     val target = goal.targetAmount.toDoubleOrNull() ?: 1.0
     val rawProgress = if (target > 0) (saved / target).toFloat() else 0f
@@ -229,7 +330,7 @@ private fun GoalCard(goal: GoalOleada2Dto) {
                 Text(
                     text = "🎯 ${goal.name}",
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = "$displayPercent%",
@@ -262,6 +363,13 @@ private fun GoalCard(goal: GoalOleada2Dto) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            Button(
+                onClick = { onContribute(goal.id) },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Aportar")
             }
         }
     }

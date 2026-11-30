@@ -1,6 +1,7 @@
 package mx.nexum.app.financial.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +18,22 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,12 +44,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.RecurringPaymentOleada2Dto
 import mx.nexum.app.ui.theme.NexumTheme
+import java.time.LocalDate
+import java.time.ZoneOffset
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RecurringPaymentsScreen(
     state: RecurringPaymentsUiState,
@@ -55,8 +67,9 @@ fun RecurringPaymentsScreen(
 
     var conceptInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
-    var startDateInput by remember { mutableStateOf("2026-11-01") }
-    var nextDueDateInput by remember { mutableStateOf("2026-12-01") }
+    var startDate by remember { mutableStateOf(LocalDate.now()) }
+    var nextDueDate by remember { mutableStateOf(startDate) }
+    var datePickerTarget by remember { mutableStateOf<RecurringDateField?>(null) }
 
     Box(
         modifier = modifier
@@ -81,7 +94,7 @@ fun RecurringPaymentsScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
+                .padding(top = 80.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
@@ -183,38 +196,36 @@ fun RecurringPaymentsScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = startDateInput,
-                            onValueChange = { startDateInput = it },
-                            label = { Text("Fecha de Inicio (YYYY-MM-DD)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        RecurringReadOnlyDateField(
+                            label = "Fecha de inicio (YYYY-MM-DD)",
+                            date = startDate,
+                            onClick = { datePickerTarget = RecurringDateField.START }
                         )
-                        OutlinedTextField(
-                            value = nextDueDateInput,
-                            onValueChange = { nextDueDateInput = it },
-                            label = { Text("Próximo Vencimiento (YYYY-MM-DD)") },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                        RecurringReadOnlyDateField(
+                            label = "Próximo vencimiento (YYYY-MM-DD)",
+                            date = nextDueDate,
+                            onClick = { datePickerTarget = RecurringDateField.NEXT_DUE }
                         )
                     }
                 },
                 confirmButton = {
                     Button(
                         onClick = {
-                            if (conceptInput.isNotBlank() && amountInput.isNotBlank()) {
+                            if (conceptInput.isNotBlank() && amountInput.isNotBlank() && !nextDueDate.isBefore(startDate)) {
                                 onIntent(
                                     RecurringPaymentsIntent.CreatePayment(
                                         name = conceptInput.trim(),
                                         amount = amountInput.trim(),
-                                        startDate = startDateInput.trim(),
-                                        nextDueDate = nextDueDateInput.trim()
+                                        startDate = formatRecurringDate(startDate),
+                                        nextDueDate = formatRecurringDate(nextDueDate)
                                     )
                                 )
                             }
                             showAddDialog = false
                             conceptInput = ""
                             amountInput = ""
+                            startDate = LocalDate.now()
+                            nextDueDate = startDate
                         }
                     ) {
                         Text("Crear en Servidor")
@@ -228,7 +239,24 @@ fun RecurringPaymentsScreen(
             )
         }
 
-        // Edit Dialog (E035)
+        datePickerTarget?.let { target ->
+            RecurringDatePickerDialog(
+                initialDate = if (target == RecurringDateField.START) startDate else nextDueDate,
+                minDate = if (target == RecurringDateField.NEXT_DUE) startDate else null,
+                onDismiss = { datePickerTarget = null },
+                onDateSelected = { selected ->
+                    if (target == RecurringDateField.START) {
+                        startDate = selected
+                        if (nextDueDate.isBefore(selected)) nextDueDate = selected
+                    } else {
+                        nextDueDate = selected
+                    }
+                    datePickerTarget = null
+                }
+            )
+        }
+
+        // Edit Dialog
         editingPayment?.let { paymentToEdit ->
             var editName by remember { mutableStateOf(paymentToEdit.name) }
             var editAmount by remember { mutableStateOf(paymentToEdit.amount) }
@@ -236,7 +264,7 @@ fun RecurringPaymentsScreen(
 
             AlertDialog(
                 onDismissRequest = { editingPayment = null },
-                title = { Text("Editar Pago Recurrente (E035)", fontWeight = FontWeight.Bold) },
+                title = { Text("Editar Pago Recurrente", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         OutlinedTextField(
@@ -290,7 +318,7 @@ fun RecurringPaymentsScreen(
             )
         }
 
-        // Delete Confirmation Dialog (E036)
+        // Delete Confirmation Dialog
         deletingPaymentId?.let { targetId ->
             AlertDialog(
                 onDismissRequest = { deletingPaymentId = null },
@@ -304,7 +332,7 @@ fun RecurringPaymentsScreen(
                         },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
-                        Text("Desactivar", color = Color.White)
+                        Text("Desactivar", color = MaterialTheme.colorScheme.onError)
                     }
                 },
                 dismissButton = {
@@ -325,30 +353,44 @@ private fun RecurringPaymentCard(
     onDelete: () -> Unit
 ) {
     SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.primary) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(0.68f)) {
+                    Text(
+                        text = payment.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "${payment.type.uppercase()} • ${payment.frequency}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
                 Text(
-                    text = payment.name,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "${payment.type.uppercase()} • ${payment.frequency}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "$${payment.amount}",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    color = MaterialTheme.colorScheme.primary,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(0.32f)
                 )
             }
-            Text(
-                text = "$${payment.amount}",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Row {
+            Spacer(modifier = Modifier.height(4.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
                 TextButton(onClick = onRecordPayment) {
                     Text(text = "✓", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.headlineSmall)
                 }
@@ -360,6 +402,70 @@ private fun RecurringPaymentCard(
                 }
             }
         }
+    }
+}
+
+private enum class RecurringDateField {
+    START,
+    NEXT_DUE
+}
+
+@Composable
+private fun RecurringReadOnlyDateField(
+    label: String,
+    date: LocalDate,
+    onClick: () -> Unit
+) {
+    OutlinedTextField(
+        value = formatRecurringDate(date),
+        onValueChange = {},
+        label = { Text(label) },
+        readOnly = true,
+        singleLine = true,
+        trailingIcon = {
+            IconButton(onClick = onClick) {
+                Icon(
+                    imageVector = Icons.Default.DateRange,
+                    contentDescription = "Seleccionar fecha"
+                )
+            }
+        },
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun RecurringDatePickerDialog(
+    initialDate: LocalDate,
+    minDate: LocalDate?,
+    onDismiss: () -> Unit,
+    onDateSelected: (LocalDate) -> Unit
+) {
+    val state = rememberDatePickerState(
+        initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+    )
+    val selectedDate = state.selectedDateMillis?.let(::datePickerMillisToLocalDate)
+    val canConfirm = minDate == null || selectedDate == null || !selectedDate.isBefore(minDate)
+    DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(
+                onClick = { selectedDate?.let(onDateSelected) },
+                enabled = canConfirm
+            ) {
+                Text("Aceptar")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancelar")
+            }
+        }
+    ) {
+        DatePicker(state = state)
     }
 }
 

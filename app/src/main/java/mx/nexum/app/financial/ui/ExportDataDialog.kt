@@ -35,7 +35,8 @@ fun ExportDataDialog(
     onDismiss: () -> Unit,
     exportData: UserExportResponse?,
     isLoading: Boolean,
-    errorMessage: String?
+    errorMessage: String?,
+    onCancel: () -> Unit = onDismiss
 ) {
     val context = LocalContext.current
 
@@ -43,7 +44,7 @@ fun ExportDataDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "📥 Volcado Completo de Datos (E020)",
+                text = "📥 Volcado Completo de Datos",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -106,6 +107,11 @@ fun ExportDataDialog(
         },
         confirmButton = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (isLoading) {
+                    TextButton(onClick = onCancel) {
+                        Text("Cancelar")
+                    }
+                }
                 if (exportData != null) {
                     OutlinedButton(
                         onClick = {

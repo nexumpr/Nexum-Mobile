@@ -37,7 +37,7 @@ fun SkeuomorphicCard(
     val isDark = MaterialTheme.colorScheme.background.red < 0.1f
     val topMetal = if (isDark) Color(0xFF333B4D) else Color(0xFFE2E8F0)
     val bottomMetal = if (isDark) Color(0xFF1C202B) else Color(0xFFCBD5E1)
-    val lcdBackground = if (isDark) Color(0xFF07090F) else Color(0xFFFFFFFF)
+    val lcdBackground = MaterialTheme.colorScheme.surfaceVariant
     val specularAlpha = if (isDark) 0.3f else 0.7f
 
     Surface(
