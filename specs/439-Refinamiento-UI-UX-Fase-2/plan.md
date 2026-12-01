@@ -15,7 +15,7 @@ deployment: none
 1. Crear la tríada SDD y confirmar dependencia con `438-Redesign-UI-UX-Fase-1`.
 2. Limpiar literales E0XX visibles en composables y mensajes autorizados de ViewModels.
 3. Retirar el FAB de voz y añadir el ítem central de voz en `NavigationBar`, reutilizando el overlay existente.
-4. Rehacer la cabecera y jerarquía de Home; suprimir racha y accesos rápidos; mejorar Saldo y resumen.
+4. Rehacer la cabecera y jerarquía de Home; delegar la racha a `441` y suprimir accesos rápidos; mejorar Saldo y resumen.
 5. Ajustar Ajustes y Perfil según las precisiones humanas.
 6. Actualizar pruebas afectadas y añadir `U439UiRefinementContractTest.kt`.
 7. Ejecutar build, tests, lint y diff; documentar evidencia y cerrar la tríada.
@@ -24,7 +24,7 @@ deployment: none
 | Archivo | Cambio previsto | Requisito |
 | --- | --- | --- |
 | `MainAppShell.kt` | Quitar FAB de voz; limpiar campana; añadir `NavigationBarItem` de micrófono con `openVoiceOverlay()`; retirar params de Home que ya no se usan. | N439-R02 |
-| `FinancialSummaryScreen.kt` | Saludo en dos líneas, `V6` único, chips sin racha, sin tarjetas rápidas, saldo limpio y resumen legible. | N439-R03/R04 |
+| `FinancialSummaryScreen.kt` | Saludo en dos líneas, `V6` único, chips sin racha duplicada (delegada a `441`), sin tarjetas rápidas, saldo limpio y resumen legible. | N439-R03/R04 |
 | `SettingsScreen.kt` | Textos sin E0XX; botón de sesiones con `minHeight = 52.dp` y padding vertical 12.dp. | N439-R01/R05 |
 | `ProfileScreen.kt` | Título limpio, `MetadataRow` con spacer y exportación final sin E020. | N439-R01/R06 |
 | `AnalyticsScreen.kt`, `GoalsScreen.kt`, `RecurringPaymentsScreen.kt`, `RemindersScreen.kt`, `VoiceAssistantDialog.kt`, `ExportDataDialog.kt` | Limpiar E0XX visibles. | N439-R01 |
@@ -48,7 +48,7 @@ deployment: none
 - Regresión unitaria con `.\gradlew.bat testDebugUnitTest`.
 - Calidad estática con `.\gradlew.bat lintDebug`.
 - Revisión de whitespace con `git diff --check`.
-- Pruebas estructurales de fuentes para ausencia de E0XX visibles, FAB de voz, racha, tarjetas rápidas y textos limpios.
+- Pruebas estructurales de fuentes para ausencia de E0XX visibles, FAB de voz, racha duplicada en chips (la tarjeta se delega a `441`), tarjetas rápidas y textos limpios.
 - Compose instrumentado: **NO EJECUTADO** salvo dispositivo autorizado; se actualizan selectores para que compilation no rompa.
 
 ## Trade-offs

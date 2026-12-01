@@ -65,7 +65,7 @@ class U439UiRefinementContractTest {
         assertTrue(home.contains("labelSmall.copy(fontWeight = FontWeight.Bold)"))
         assertFalse(home.contains("\"V6\""))
         assertFalse(home.contains("LCD_VIEWFINDER"))
-        assertFalse(home.contains("Racha"))
+        assertTrue(home.contains("DailyStreakPiggyCard(streak = state.streak)"))
         assertFalse(home.contains("QuickActionCard"))
     }
 

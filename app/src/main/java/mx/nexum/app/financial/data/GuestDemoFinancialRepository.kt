@@ -158,6 +158,12 @@ class GuestDemoFinancialRepository(
     ): AuthResult<List<MovementOleada2Dto>> =
         read({ AuthResult.Success(data.movements) }) { delegate.getMovementsOleada2(limit, cursor, type, from, to) }
 
+    override suspend fun getMovementsForStreak(
+        pageSize: Int,
+        maxPages: Int
+    ): AuthResult<List<MovementOleada2Dto>> =
+        read({ AuthResult.Success(data.movements) }) { delegate.getMovementsForStreak(pageSize, maxPages) }
+
     override suspend fun getRecurringPaymentsOleada2(
         limit: Int?,
         cursor: String?,

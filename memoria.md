@@ -1467,3 +1467,55 @@ Consultar `specs/README.md`, escoger una unidad de arquitectura base y autorizar
   - **NO EJECUTADO:** Compose instrumentado y verificación visual en dispositivo; lint sí quedó ejecutado sobre el estado final.
 - **Riesgos y pendientes:** el archivo `values-v31` califica el estilo completo, por lo que cualquier item base futuro debe replicarse allí; la apariencia del splash sigue dependiendo del OEM. No se ejecutó commit, push, merge, ramas, tags, firma ni despliegue.
 - **Reversibilidad:** revertir `values/themes.xml`, `values-v31/themes.xml`, `AppBrandingContractTest.kt`, `V603KeystoreCredentialStorageTest.kt` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.
+
+## 78. Evidencia - Unidad 441-Puerquito-Racha-Diaria (2026-11-30)
+- **Mandato y decisiones humanas:** implementar la racha diaria en Home con mandato explícito «implementa `specs/441-Puerquito-Racha-Diaria`»; se aprobó `SharedPreferences` sin dependencia nueva, historial paginado con cursor, creación de `441` y enmienda de `439`. Sin commit, push, merge, ramas, tags, firma ni despliegue.
+- **Cambios ejecutados:**
+  - Dominio `financial/domain/streak/`: `PiggyStage` (0/1/4/8/15/30), `UserStreak` con progreso y récord, `StreakCalculator` con ancla hoy/ayer y corte por hueco, contrato `StreakRepository` y `GetUserStreakUseCase`.
+  - Persistencia `financial/data/streak/`: `StreakSnapshot.markActivity`, `SharedPreferencesStreakStore` con archivo `streak_prefs` y claves `current_streak`, `longest_streak`, `last_activity_date`, `last_celebrated_streak`; `StreakRepositoryImpl` con `Mutex`, fallback sin red, demo sin escritura, celebración única y estimación optimista.
+  - `FinancialRepository.getMovementsForStreak(pageSize = 100, maxPages = 12)` usando `nextCursor`; override en `GuestDemoFinancialRepository`.
+  - MVI y UI: `FinancialSummaryViewModel` con `RefreshStreak`/`StreakLevelUp`; `MainAppShell` refresca tras `MovementRegistered`, `ContributionCommitted` y reentrada a Resumen, limpia en logout/eliminación y emite celebración; `FinancialSummaryScreen` inserta `DailyStreakPiggyCard` y overlay; `PiggyBankCelebration` parametrizado sin romper Metas.
+  - Recursos: seis vectores `piggy_sleeping/baby/saving/bronze/gold/diamond.xml`.
+  - Documentación: tríada `441`, enmienda N439-R03 en `439` (spec/plan/task), alta en `specs/README.md`; pruebas `StreakCalculatorTest`, `StreakRepositoryTest`, `FinancialSummaryViewModelTest`, `U441PiggyStreakContractTest` y ajustes a `U438`/`U439`.
+- **Entorno:** Windows 11 · PowerShell 5.1 · Gradle wrapper 9.5.0 con configuration cache · Android Studio JBR · Kotlin 2.2.10 · AGP 9.3.3 · Compose Material 3 · JUnit 4 · datos sintéticos; sin dispositivo/emulador autorizado.
+- **Resultados de validación reales:**
+  - `.\gradlew.bat testDebugUnitTest --console=plain` → primer intento **FAILED**: 521 tests, 1 fallo en `StreakCalculatorTest.kt:36` (`daysToNextStage` esperado 1, real 3). Se corrigió la expectativa a 3; segundo intento **BUILD SUCCESSFUL in 31s**. Agregación XML final: **72 suites, 521 tests, 0 fallos, 0 errores, 0 omitidos**.
+  - `.\gradlew.bat assembleDebug --console=plain` → **BUILD SUCCESSFUL in 1m 29s**; 38 tareas accionables, 5 ejecutadas y 33 up-to-date.
+  - `.\gradlew.bat lintDebug --console=plain` → **BUILD SUCCESSFUL in 5m 28s**; reportes HTML/SARIF generados.
+  - `git diff --check` → primer intento detectó un trailing whitespace en `specs/439-Refinamiento-UI-UX-Fase-2/task.md`; corregido; segundo intento `exit=0` sin errores de whitespace (solo aviso `LF will be replaced by CRLF`).
+  - **NO EJECUTADO:** Compose instrumentado y verificación visual de la tarjeta/vectores en dispositivo; la validación fue JVM, compilación `aapt2`/Compose y lint.
+- **Riesgos y pendientes:** el historial depende de la latencia del backend y se acota a 12 páginas; el estado local no está cifrado pero solo contiene fechas y contadores; la apariencia de los vectores requiere confirmación visual; una limpieza manual de datos reinicia la celebración.
+- **Reversibilidad:** revertir los archivos de dominio/datos/UI, los seis drawables, las pruebas, la tríada `441`, la enmienda de `439`, las líneas de `specs/README.md` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.
+
+## 79. Evidencia - Unidad 442-Ui-Voz-y-Historial (2026-12-01)
+- **Mandato y decisiones humanas:** el responsable aprobó salir de plan mode e implementar `specs/442-Ui-Voz-y-Historial` tal cual el plan, con la precisión adicional de que el `DropdownMenu` de categorías debe disparar `TypeChanged("income")` para Ingreso, `TypeChanged("saving")` para Ahorro y `TypeChanged("expense")` para el resto. Sin commit, push, merge, ramas, tags, firma ni despliegue.
+- **Cambios ejecutados:**
+  - `VoiceAssistantDialog.kt`: eliminado el `Row` con los tres `OutlinedButton` de tipos; importado `CategoryDto`; nueva función pura `movementTypeForCategory` que prioriza `category.type` válido y usa nombres/id en español como respaldo; `DropdownMenuItem` envía `CategoryChanged` y `TypeChanged` derivado. Confirmación y moderación de voz sin cambios.
+  - `MovementsScreen.kt`: `MovementAmountStyle` con `income`→`colorScheme.tertiary`/`+`, `expense`→`colorScheme.error`/`-`, `saving`→`colorScheme.secondary`/sin signo y `else`→`onSurfaceVariant`/sin signo; el mismo acento se aplica a `SkeuomorphicCard` y al texto del monto.
+  - `U442VoiceMovementUiContractTest.kt`: 5 pruebas de ausencia de la fila, disparo desde el menú, derivación de tipos y coincidencia del token `secondary` con `AHORROS` de Home.
+  - Tríada `442`, alta en `specs/README.md` y actualización del estado de tests a 526.
+- **Entorno:** Windows 11 · PowerShell 5.1 · Gradle wrapper 9.5.0 con configuration cache · Kotlin 2.2.10 · Compose Material 3 · JUnit 4 · datos sintéticos; sin dispositivo/emulador autorizado.
+- **Resultados de validación reales:**
+  - `.\gradlew.bat testDebugUnitTest --console=plain` → **BUILD SUCCESSFUL in 2m 27s**; 26 tareas accionables, 9 ejecutadas y 17 up-to-date. Agregación XML: **73 suites, 526 tests, 0 fallos, 0 errores, 0 omitidos**; `U442VoiceMovementUiContractTest` 5/5 en verde.
+  - `.\gradlew.bat lintDebug --console=plain` → **BUILD SUCCESSFUL in 14m 23s**; reportes HTML/SARIF generados.
+  - `git diff --check` → `exit=0`; único aviso `LF will be replaced by CRLF` en `FinancialSummaryViewModel.kt`.
+  - **NO EJECUTADO:** Compose instrumentado y verificación visual en dispositivo; la validación fue JVM, compilación Compose y lint estático.
+- **Riesgos y pendientes:** si el usuario no cambia de categoría, el borrador de voz conserva `type = "expense"` de `RegisterMovementViewModel.kt:241`; cambiar categoría ya limpiaba `voiceNotice`/`requiresManualCorrection` por `updateDraft`, comportamiento vigente no modificado; en tema claro `secondary` es púrpura, decisión aceptada por consistencia con Home.
+- **Reversibilidad:** revertir `VoiceAssistantDialog.kt`, `MovementsScreen.kt`, `U442VoiceMovementUiContractTest.kt`, la tríada `442`, las líneas de `specs/README.md` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.
+
+## 80. Evidencia - Unidad 443-Categorias-y-Cards (2026-12-01)
+- **Mandato y decisiones humanas:** el responsable aprobó salir de plan mode e implementar la nueva unidad `specs/443-Categorias-y-Cards` con cuatro decisiones explícitas: nueva unidad `443`, mapper **solo en presentación**, inclusión de `income` → `Ingresos`, y bloque porcentaje/monto de Analytics en `Column(Alignment.End)`. Sin commit, push, merge, ramas, tags, firma ni despliegue.
+- **Cambios ejecutados:**
+  - `CategoryLabelFormatter.kt`: `object` puro con mapa de diez claves normalizadas (`FOOD`/`SYNTHETIC_DEMO_CAT_FOOD`→`Comida`, HOUSING→`Vivienda`, TRANSPORT→`Transporte`, SERVICES→`Servicios`, INCOME→`Ingresos`) y fallback que recorta `SYNTHETIC_DEMO_CAT_`, reemplaza `_` por espacio y capitaliza cada palabra con `Locale.ROOT`.
+  - `AnalyticsScreen.kt:183-197`: `Text` de categoría con `CategoryLabelFormatter.format`, `Modifier.weight(1f)`, `maxLines = 1` y `TextOverflow.Ellipsis`; `Spacer(Modifier.width(12.dp))`; `Column(horizontalAlignment = Alignment.End)` para `"${category.percentage}% ($${category.amount})"` con `maxLines = 1` y `softWrap = false`. Nuevos imports de `width` y `TextOverflow`.
+  - `BudgetsScreen.kt:238-253`: mismo formatter en el nombre con `weight(1f)`/ellipsis y porcentaje `"$displayPercent%"` con `maxLines = 1`/`softWrap = false`. Nuevo import de `TextOverflow`.
+  - Pruebas `CategoryLabelFormatterTest.kt` (3 casos de mapa/casing/fallback) y `U443CategoryCardsContractTest.kt` (3 pruebas de contrato de fuente e imports). Tríada `443`, alta en `specs/README.md` y actualización del estado a 532 unitarios.
+  - **Sin cambios:** `GuestDemoData.kt`, `GuestDemoFinancialRepository.kt`, `FinancialDtos.kt`, ViewModels, endpoints, credenciales, dependencias ni recursos.
+- **Entorno:** Windows 11 · PowerShell 5.1 · Gradle wrapper 9.5.0 con configuration cache · Kotlin 2.2.10 · Compose Material 3 · JUnit 4 · datos sintéticos; sin dispositivo/emulador autorizado.
+- **Resultados de validación reales:**
+  - `.\gradlew.bat testDebugUnitTest --console=plain` → **BUILD SUCCESSFUL in 2m 44s**; 26 tareas accionables, 9 ejecutadas y 17 up-to-date. Agregación XML: **75 suites, 532 tests, 0 fallos, 0 errores, 0 omitidos** (6 pruebas nuevas respecto a las 526 de `442`).
+  - `.\gradlew.bat lintDebug --console=plain` → **BUILD SUCCESSFUL in 6m 32s**; 29 tareas accionables, 8 ejecutadas y 21 up-to-date; reportes HTML/SARIF generados; SARIF con 49 resultados informativos, 0 errores y 0 warnings.
+  - `git diff --check` → `exit=0`; único aviso `LF will be replaced by CRLF` en `FinancialSummaryViewModel.kt`, archivo no tocado por esta unidad.
+  - **NO EJECUTADO:** Compose instrumentado y verificación visual de ellipsis/alineación en dispositivo; la validación fue JVM, compilación Compose y lint estático.
+- **Riesgos y pendientes:** los IDs planos de backend (`food`, `transport`) también se traducen al español por decisión aprobada; los IDs desconocidos dentro del prefijo demo se capitalizan en inglés por no existir catálogo español; `softWrap = false` prioriza que los dígitos no se partan y puede recortar en pantallas muy estrechas, mitigado por `weight` + ellipsis en el nombre.
+- **Reversibilidad:** revertir `CategoryLabelFormatter.kt`, `AnalyticsScreen.kt`, `BudgetsScreen.kt`, los dos tests, la tríada `443`, las líneas de `specs/README.md` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.

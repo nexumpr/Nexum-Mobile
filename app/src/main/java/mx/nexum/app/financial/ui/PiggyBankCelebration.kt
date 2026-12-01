@@ -29,7 +29,9 @@ import kotlin.math.sin
 @Composable
 fun PiggyBankCelebration(
     celebrationKey: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    message: String = "¡Aportación confirmada!",
+    contentDescription: String = "Aportación confirmada"
 ) {
     if (celebrationKey == 0) return
 
@@ -55,7 +57,7 @@ fun PiggyBankCelebration(
             modifier = Modifier
                 .size(180.dp)
                 .graphicsLayer(scaleX = scale, scaleY = scale, alpha = alpha)
-                .semantics { contentDescription = "Aportación confirmada" }
+                .semantics { this.contentDescription = contentDescription }
         ) {
             val w = size.width
             val h = size.height
@@ -127,7 +129,7 @@ fun PiggyBankCelebration(
         }
 
         Text(
-            text = "¡Aportación confirmada!",
+            text = message,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 64.dp)
