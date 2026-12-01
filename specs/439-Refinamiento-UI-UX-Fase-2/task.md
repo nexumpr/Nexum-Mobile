@@ -14,6 +14,8 @@ deployment: none
 **Estado:** ejecutada y verificada.  
 **Dependencias:** 030, 070, 080, 435, 436, 437 y 438; evidencia previa vigente en `memoria.md` §§37, 40, 41, 65–69 y `specs/README.md`.
 
+**Enmienda 2026-11-30:** N439-R03 se alinea con `441-Puerquito-Racha-Diaria`; la tarjeta de racha vive en esa unidad y no en chips de Home.
+
 ## Actividades verificables
 - [x] **N439-T01 — Tríada y dependencias.**
   - **Requisito:** N439-R01..R07 · **Plan:** N439-P01.
@@ -29,7 +31,7 @@ deployment: none
 - [x] **N439-T04 — Home.**
   - **Requisito:** N439-R03/R04 · **Plan:** N439-P04.
   - **Archivos:** `FinancialSummaryScreen.kt`, `MainAppShell.kt`.
-  - **Evidencia:** nombre con `maxLines = 2` y `TextOverflow.Clip`; sin `V6`, sin racha y sin tarjetas rápidas; `SALDO LÍQUIDO` sin `LCD_VIEWFINDER`; títulos de resumen sin corchetes ni `letterSpacing`.
+  - **Evidencia:** nombre con `maxLines = 2` y `TextOverflow.Clip`; sin `V6`, sin racha duplicada en chips (tarjeta delegada a `441`) y sin tarjetas rápidas; `SALDO LÍQUIDO` sin `LCD_VIEWFINDER`; títulos de resumen sin corchetes ni `letterSpacing`.
 - [x] **N439-T05 — Ajustes y Perfil.**
   - **Requisito:** N439-R05/R06 · **Plan:** N439-P05.
   - **Archivos:** `SettingsScreen.kt`, `ProfileScreen.kt`.
