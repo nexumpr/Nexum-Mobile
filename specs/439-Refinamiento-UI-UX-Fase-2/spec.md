@@ -22,11 +22,12 @@ Refinar la presentación visual de Nexum-Mobile eliminando códigos técnicos vi
 - La limpieza de E0XX incluye literales visibles de ViewModels, pero **solo mensajes**: no se cambia lógica, estado, intents, effects ni contratos.
 - El micrófono se integra como `NavigationBarItem` entre Pagos y Metas, conservando las siete pestañas existentes; se elimina el FAB superior de voz y se conserva el FAB de notificaciones con texto accesible limpio.
 - La limpieza técnica se limita a E0XX y a las etiquetas listadas en el mandato (`// LCD_VIEWFINDER`, `// METADATA`, `V6` duplicado y `Racha`). Quedan fuera `RFC3339`, `es-MX`, `PATCH`, IDs y referencias a infraestructura.
+- **Enmienda 2026-11-30:** la retirada de `Racha` queda sustituida por `441-Puerquito-Racha-Diaria`; `439` mantiene Home sin chips de racha y `441` añade la tarjeta dedicada sin duplicar el indicador.
 
 ## Alcance permitido
 - Eliminar códigos E0XX visibles en composables y en mensajes/toasts de ViewModels autorizados.
 - Modificar `MainAppShell.kt` para retirar el FAB de voz y añadir el acceso central de voz a `NavigationBar`, reutilizando `openVoiceOverlay()`.
-- Reorganizar `FinancialSummaryScreen.kt`: saludo completo, badge `V6` único, fila de chips sin racha, sin tarjetas rápidas, saldo protagonista y tarjetas de resumen legibles.
+- Reorganizar `FinancialSummaryScreen.kt`: saludo completo, badge `V6` único, fila de chips sin indicador de racha duplicado (delegado a `441`), sin tarjetas rápidas, saldo protagonista y tarjetas de resumen legibles.
 - Ajustar el botón de dispositivos/sesiones en `SettingsScreen.kt`.
 - Limpiar título, filas de identidad y exportación en `ProfileScreen.kt`.
 - Ajustar textos visibles en `AnalyticsScreen.kt`, `GoalsScreen.kt`, `RecurringPaymentsScreen.kt`, `RemindersScreen.kt`, `VoiceAssistantDialog.kt` y `ExportDataDialog.kt`.
@@ -45,7 +46,7 @@ Refinar la presentación visual de Nexum-Mobile eliminando códigos técnicos vi
 | --- | --- | --- |
 | **N439-R01** | Limpieza E0XX. | Ningún literal visible con `(E0XX)` o código E0XX suelto en pantallas/diálogos y mensajes de ViewModels del alcance. |
 | **N439-R02** | Barra inferior y voz. | No existe FAB superior de micrófono; campana conservada; `NavigationBar` contiene un ítem de micrófono destacado que llama a `openVoiceOverlay()`. |
-| **N439-R03** | Home: cabecera y badges. | Nombre completo en hasta dos líneas sin corte por ellipsis; una sola etiqueta `V6`; badges `V6`/estado/alcance alineados; sin racha. |
+| **N439-R03** | Home: cabecera y badges. | Nombre completo en hasta dos líneas sin corte por ellipsis; una sola etiqueta `V6`; badges `V6`/estado/alcance alineados; la racha diaria se delega a `441-Puerquito-Racha-Diaria` y no se duplica en chips. |
 | **N439-R04** | Home: jerarquía y resumen. | Sin tarjetas “Registrar por voz” ni “Agregar gasto”; saldo sin `LCD_VIEWFINDER`; `GASTOS VARIABLES` completo y contraste/padding mejorados. |
 | **N439-R05** | Ajustes. | Botón `Dispositivos y Sesiones Activas` sin código, con `minHeight = 52.dp`, padding vertical 12.dp y texto sin recorte vertical. |
 | **N439-R06** | Perfil. | Título `PERFIL DE USUARIO`; filas de identidad con separación horizontal; `Exportar Mis Datos` al final y sin E020. |
@@ -54,10 +55,15 @@ Refinar la presentación visual de Nexum-Mobile eliminando códigos técnicos vi
 ## Escenarios de prueba y evidencia
 - Búsqueda de literales E0XX en archivos del alcance: 0 coincidencias en texto visible.
 - `MainAppShell.kt`: no hay `Text("🎙️")` ni `SmallFloatingActionButton` de voz; hay `NavigationBarItem` con `Icons.Default.Mic` y `onClick = ::openVoiceOverlay`.
-- Home: sin `Racha`, sin `QuickActionCard`, sin `LCD_VIEWFINDER`; saludo usa `maxLines = 2` y `TextOverflow.Clip`.
+- Home: sin `QuickActionCard`, sin `LCD_VIEWFINDER` y sin indicador de racha duplicado; la tarjeta de racha corresponde a `441`; saludo usa `maxLines = 2` y `TextOverflow.Clip`.
 - Ajustes: botón de sesiones usa `defaultMinSize(minHeight = 52.dp)` y padding vertical 12.dp.
 - Perfil: título exacto `PERFIL DE USUARIO`, `Spacer(Modifier.width(12.dp))` en `MetadataRow`, exportación sin E020 como último elemento.
 - Compilación, pruebas unitarias, lint y diff reales; instrumentación y verificación visual quedan `NO EJECUTADO` si no hay dispositivo autorizado.
+
+## Enmienda 2026-11-30 — N439-R03
+- La decisión original de retirar `Racha` se conserva como historial, pero queda **sustituida** por `441-Puerquito-Racha-Diaria`.
+- `439` mantiene Home sin chips de racha y sin duplicar el indicador; `441` añade `DailyStreakPiggyCard`, su estado MVI y su celebración.
+- `U438UiRedesignContractTest` y `U439UiRefinementContractTest` se alinean con la tarjeta delegada. Evidencia en `memoria.md` §78.
 
 ## Riesgos / bloqueos
 - Ocho iconos en `NavigationBar` pueden reducir espacio en 360dp; se compensa con iconos 24dp y acento en voz, sin afirmar resultado visual.

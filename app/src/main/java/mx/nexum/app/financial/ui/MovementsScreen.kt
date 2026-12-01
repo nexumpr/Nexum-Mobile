@@ -232,13 +232,20 @@ fun MovementsScreen(
     }
 }
 
+private data class MovementAmountStyle(val accent: Color, val prefix: String)
+
 @Composable
 private fun MovementItemCard(
     movement: MovementOleada2Dto,
     onDelete: () -> Unit
 ) {
-    val accent = if (movement.type == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.error
-    SkeuomorphicCard(accentColor = accent) {
+    val style = when (movement.type.lowercase()) {
+        "income" -> MovementAmountStyle(MaterialTheme.colorScheme.tertiary, "+")
+        "expense" -> MovementAmountStyle(MaterialTheme.colorScheme.error, "-")
+        "saving" -> MovementAmountStyle(MaterialTheme.colorScheme.secondary, "")
+        else -> MovementAmountStyle(MaterialTheme.colorScheme.onSurfaceVariant, "")
+    }
+    SkeuomorphicCard(accentColor = style.accent) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -258,9 +265,9 @@ private fun MovementItemCard(
                 )
             }
             Text(
-                text = if (movement.type == "income") "+$${movement.amount}" else "-$${movement.amount}",
+                text = "${style.prefix}$${movement.amount}",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = accent
+                color = style.accent
             )
             TextButton(onClick = onDelete) {
                 Text(text = "×", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.headlineMedium)

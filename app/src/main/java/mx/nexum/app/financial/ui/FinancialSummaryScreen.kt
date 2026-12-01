@@ -46,6 +46,7 @@ fun FinancialSummaryScreen(
     demoActive: Boolean = false,
     demoScope: String = "sandbox",
     guestDemo: Boolean = false,
+    streakCelebrationKey: Int = 0,
     onOpenSettings: () -> Unit = {},
     onCreateAccount: () -> Unit = {},
     onExitDemo: () -> Unit = {},
@@ -155,6 +156,10 @@ fun FinancialSummaryScreen(
                 Spacer(modifier = Modifier.height(16.dp))
             }
 
+            DailyStreakPiggyCard(streak = state.streak)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
             if (state.isLoading) {
                 Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -231,6 +236,12 @@ fun FinancialSummaryScreen(
 
             Spacer(modifier = Modifier.height(if (isDark) 24.dp else 20.dp))
         }
+
+        PiggyBankCelebration(
+            celebrationKey = streakCelebrationKey,
+            message = "¡Racha de ${state.streak?.currentStreak ?: 0} días!",
+            contentDescription = "Racha actualizada"
+        )
     }
 }
 

@@ -91,6 +91,9 @@ import mx.nexum.app.financial.data.GatedFinancialRepository
 import mx.nexum.app.financial.data.GuestDemoData
 import mx.nexum.app.financial.data.GuestDemoFinancialRepository
 import mx.nexum.app.financial.data.network.FinancialApiService
+import mx.nexum.app.financial.data.streak.SharedPreferencesStreakStore
+import mx.nexum.app.financial.data.streak.StreakRepositoryImpl
+import mx.nexum.app.financial.domain.streak.GetUserStreakUseCase
 import mx.nexum.app.financial.session.DemoExitTarget
 import mx.nexum.app.financial.session.DemoSessionController
 import mx.nexum.app.financial.session.rememberDemoSession
@@ -111,12 +114,20 @@ class FinancialViewModelFactory(
     private val bootstrapRepository: FinancialRepository = financialRepository,
     private val tokenStorage: TokenStorage,
     private val authRepository: AuthRepository,
-    private val onThemeChanged: (Boolean) -> Unit
+    private val onThemeChanged: (Boolean) -> Unit,
+    private val getUserStreakUseCase: GetUserStreakUseCase? = null
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T {
         return when {
-            modelClass.isAssignableFrom(FinancialSummaryViewModel::class.java) -> FinancialSummaryViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(FinancialSummaryViewModel::class.java) -> {
+                val viewModel = if (getUserStreakUseCase != null) {
+                    FinancialSummaryViewModel(financialRepository, getUserStreakUseCase)
+                } else {
+                    FinancialSummaryViewModel(financialRepository)
+                }
+                viewModel as T
+            }
             modelClass.isAssignableFrom(MovementsListViewModel::class.java) -> MovementsListViewModel(financialRepository) as T
             modelClass.isAssignableFrom(RegisterMovementViewModel::class.java) -> RegisterMovementViewModel(financialRepository) as T
             modelClass.isAssignableFrom(RecurringPaymentsViewModel::class.java) -> RecurringPaymentsViewModel(financialRepository) as T
@@ -165,6 +176,7 @@ fun MainAppShell(
     var activeOverlay by remember { mutableStateOf<String?>(null) } // "privacy", "help", "sessions", "confirm_email", "notifications", "reminders", "voice", "export"
     var openManualMovementDialog by remember { mutableStateOf(false) }
     var piggyCelebrationKey by remember { mutableStateOf(0) }
+    var homeStreakCelebrationKey by remember { mutableStateOf(0) }
     val scope = rememberCoroutineScope()
 
     val context = LocalContext.current
@@ -189,6 +201,25 @@ fun MainAppShell(
         GuestDemoFinancialRepository(gatedFinancialRepository, demoModeGate, GuestDemoData)
     }
 
+    val streakStore = remember(context.applicationContext) {
+        SharedPreferencesStreakStore(
+            context.applicationContext.getSharedPreferences(
+                SharedPreferencesStreakStore.FILE_NAME,
+                Context.MODE_PRIVATE
+            )
+        )
+    }
+    val streakRepository = remember(financialRepository, streakStore, demoModeGate) {
+        StreakRepositoryImpl(
+            store = streakStore,
+            fetchMovements = { financialRepository.getMovementsForStreak() },
+            isDemoActive = { demoModeGate.isBlocked() }
+        )
+    }
+    val getUserStreakUseCase = remember(streakRepository) {
+        GetUserStreakUseCase(streakRepository)
+    }
+
     val authRepository = remember {
         AuthRepositoryImpl(
             api = RetrofitAuthRepositoryApi(),
@@ -202,6 +233,7 @@ fun MainAppShell(
             hasNetwork = { hasActiveNetwork(context) },
             onLocalCleanup = {
                 (context.applicationContext as? DefaultAppContainer)?.cacheManager?.clearAll()
+                streakStore.clear()
             }
         )
     }
@@ -210,8 +242,15 @@ fun MainAppShell(
         accountDeletionCleanup.delegate = { authRepository.purgeLocalState() }
     }
 
-    val factory = remember {
-        FinancialViewModelFactory(financialRepository, baseFinancialRepository, SharedTokenStorage.instance, authRepository, onThemeChanged)
+    val factory = remember(financialRepository, baseFinancialRepository, authRepository, getUserStreakUseCase) {
+        FinancialViewModelFactory(
+            financialRepository,
+            baseFinancialRepository,
+            SharedTokenStorage.instance,
+            authRepository,
+            onThemeChanged,
+            getUserStreakUseCase
+        )
     }
 
     val summaryViewModel: FinancialSummaryViewModel = viewModel(factory = factory)
@@ -316,6 +355,7 @@ fun MainAppShell(
     LaunchedEffect(selectedTab) {
         when (selectedTab) {
             MainTab.Summary -> {
+                summaryViewModel.onIntent(FinancialSummaryIntent.RefreshStreak())
                 if (!analyticsViewModel.isLoaded) analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
             }
             MainTab.Movements -> movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
@@ -344,6 +384,7 @@ fun MainAppShell(
         settingsViewModel.effects.collect { effect ->
             when (effect) {
                 SettingsEffect.NavigateToLogin -> {
+                    streakStore.clear()
                     exitDemo()
                     onLogout()
                 }
@@ -388,6 +429,7 @@ fun MainAppShell(
                 is RegisterMovementEffect.MovementRegistered -> {
                     movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
                     summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary)
+                    summaryViewModel.onIntent(FinancialSummaryIntent.RefreshStreak(activityRecordedNow = true))
                     analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
                 }
 
@@ -405,7 +447,22 @@ fun MainAppShell(
         goalsViewModel.effects.collect { effect ->
             if (effect is GoalsEffect.ContributionCommitted) {
                 piggyCelebrationKey++
+                summaryViewModel.onIntent(FinancialSummaryIntent.RefreshStreak(activityRecordedNow = true))
                 delay(1600)
+            }
+        }
+    }
+
+    LaunchedEffect(summaryViewModel) {
+        summaryViewModel.effects.collect { effect ->
+            when (effect) {
+                is FinancialSummaryEffect.StreakLevelUp -> {
+                    homeStreakCelebrationKey++
+                    delay(1600)
+                }
+
+                is FinancialSummaryEffect.ShowToast ->
+                    Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
             }
         }
     }
@@ -511,6 +568,7 @@ fun MainAppShell(
                         demoActive = settingsState.demoActive,
                         demoScope = settingsState.demoScope,
                         guestDemo = guestDemo,
+                        streakCelebrationKey = homeStreakCelebrationKey,
                         onOpenSettings = { selectedTab = MainTab.Settings },
                         onCreateAccount = { exitDemo(DemoExitTarget.REGISTER) },
                         onExitDemo = { exitDemo(DemoExitTarget.LOGIN) }

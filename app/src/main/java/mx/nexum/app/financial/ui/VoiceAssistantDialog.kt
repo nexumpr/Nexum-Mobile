@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import mx.nexum.app.financial.data.dto.CategoryDto
 import mx.nexum.app.financial.data.dto.VoiceParseResponse
 
 @Composable
@@ -220,6 +221,11 @@ fun VoiceAssistantDialog(
                                         text = { Text("${category.name} · ${category.id}") },
                                         onClick = {
                                             onIntent(RegisterMovementIntent.CategoryChanged(category.id))
+                                            onIntent(
+                                                RegisterMovementIntent.TypeChanged(
+                                                    movementTypeForCategory(category)
+                                                )
+                                            )
                                             categoryMenuExpanded = false
                                         }
                                     )
@@ -229,27 +235,6 @@ fun VoiceAssistantDialog(
                                 FieldError(it)
                             }
 
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                listOf("expense", "income", "saving").forEach { type ->
-                                    OutlinedButton(
-                                        onClick = { onIntent(RegisterMovementIntent.TypeChanged(type)) },
-                                        enabled = !state.isSaving,
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(
-                                            text = when (type) {
-                                                "income" -> "Ingreso"
-                                                "saving" -> "Ahorro"
-                                                else -> "Gasto"
-                                            },
-                                            style = MaterialTheme.typography.bodySmall
-                                        )
-                                    }
-                                }
-                            }
                             state.fieldErrors[MovementField.TYPE]?.let {
                                 FieldError(it)
                             }
@@ -333,4 +318,19 @@ private fun FieldError(message: String) {
         color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodySmall
     )
+}
+
+internal fun movementTypeForCategory(category: CategoryDto): String {
+    val declared = category.type?.trim()?.lowercase()
+    if (declared == "income" || declared == "saving" || declared == "expense") return declared
+    val name = category.name.trim().lowercase()
+    return when {
+        name == "ingreso" || name == "ingresos" ||
+            category.id.contains("income", ignoreCase = true) -> "income"
+
+        name == "ahorro" || name == "ahorros" ||
+            category.id.contains("saving", ignoreCase = true) -> "saving"
+
+        else -> "expense"
+    }
 }

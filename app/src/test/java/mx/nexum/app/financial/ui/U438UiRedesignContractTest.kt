@@ -38,7 +38,7 @@ class U438UiRedesignContractTest {
         assertTrue(homeCall.contains("accountStatus = if (profileState.emailVerified)"))
         assertTrue(homeCall.contains("demoScope = settingsState.demoScope"))
         assertTrue(homeCall.contains("demoActive = settingsState.demoActive"))
-        assertFalse(homeCall.contains("streakDays"))
+        assertTrue(homeCall.contains("streakCelebrationKey = homeStreakCelebrationKey"))
         assertFalse(homeCall.contains("onOpenVoice"))
         assertFalse(homeCall.contains("onOpenManualMovement"))
         assertTrue(homeCall.contains("onOpenSettings = { selectedTab = MainTab.Settings }"))

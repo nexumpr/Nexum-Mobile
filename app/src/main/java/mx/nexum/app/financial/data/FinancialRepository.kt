@@ -130,6 +130,10 @@ interface FinancialRepository {
     // Oleada 2 Methods (E014, E027–E041)
     suspend fun deleteAccount(currentPassword: String): AuthResult<DeleteAccountResponse>
     suspend fun getMovementsOleada2(limit: Int? = null, cursor: String? = null, type: String? = null, from: String? = null, to: String? = null): AuthResult<List<MovementOleada2Dto>>
+
+    suspend fun getMovementsForStreak(pageSize: Int = 100, maxPages: Int = 12): AuthResult<List<MovementOleada2Dto>> =
+        getMovementsOleada2(limit = pageSize)
+
     suspend fun createMovementOleada2(request: CreateMovementOleada2Request, idempotencyKey: String? = null): AuthResult<MovementOleada2Dto>
     suspend fun deleteMovementOleada2(movementId: String): AuthResult<Unit>
 
@@ -656,6 +660,29 @@ class FinancialRepositoryImpl(
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
+
+    override suspend fun getMovementsForStreak(pageSize: Int, maxPages: Int): AuthResult<List<MovementOleada2Dto>> {
+        val collected = mutableListOf<MovementOleada2Dto>()
+        var cursor: String? = null
+        var page = 0
+        try {
+            val token = tokenStorage.current()?.accessToken ?: ""
+            while (page < maxPages) {
+                val response = api.getMovementsOleada2("Bearer $token", pageSize, cursor, null, null, null)
+                collected += response.items
+                cursor = response.nextCursor
+                page++
+                if (cursor == null || response.items.isEmpty()) break
+            }
+            return AuthResult.Success(collected)
+        } catch (error: Throwable) {
+            return if (collected.isNotEmpty()) {
+                AuthResult.Success(collected)
+            } else {
+                AuthResult.Failure(error.toFinancialError())
+            }
+        }
+    }
 
     override suspend fun createMovementOleada2(request: CreateMovementOleada2Request, idempotencyKey: String?): AuthResult<MovementOleada2Dto> =
         try {
