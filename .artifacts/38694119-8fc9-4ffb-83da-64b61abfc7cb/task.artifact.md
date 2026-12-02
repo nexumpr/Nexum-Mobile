@@ -1,6 +1,6 @@
-# Task Tracker — Habilitación Incondicional de Confirmación al Seleccionar Presupuestos
+# Task Tracker — Visibilidad del Porcentaje en la Cúspide/Base de Barras Altas (`AnalyticsScreen.kt`)
 
-- [x] **Fase 1: Corrección de `MovementInputValidator.validateCategory` en `RegisterMovementViewModel.kt`**
-  - [x] Permitir que cualquier presupuesto seleccionado por el usuario (ej. `📌 PC de Miku`, `📌 Comida`) sea reconocido como válido para mantener el botón de confirmación (`canConfirmMovement`) **100% habilitado y activo**
+- [x] **Fase 1: Ajuste de Renderizado de Porcentaje para Barras Altas (`AnalyticsScreen.kt`)**
+  - [x] Cuando el porcentaje es alto ($\ge 35\%$), renderizar el porcentaje en la parte superior **DENTRO de la barra** en color blanco de alto contraste para evitar recortes en la base
 - [x] **Fase 2: Verificación y Compilación**
   - [x] Ejecutar `./gradlew assembleDebug testDebugUnitTest` → **532 tests pasados en verde (BUILD SUCCESSFUL)**
