@@ -5,6 +5,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -16,19 +17,18 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -39,14 +39,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ArrowDownRight
+import compose.icons.tablericons.Coin
+import compose.icons.tablericons.Receipt
+import compose.icons.tablericons.Trash
+import compose.icons.tablericons.TrendingUp
+import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.formatMoney
 import mx.nexum.app.financial.data.dto.MovementOleada2Dto
 import mx.nexum.app.ui.theme.NexumTheme
+
+private enum class MovementFilter(val label: String, val type: String?) {
+    ALL("Todos", null),
+    INCOME("Ingresos", "income"),
+    EXPENSE("Gastos", "expense"),
+    SAVING("Ahorros", "saving")
+}
 
 @Composable
 fun MovementsScreen(
@@ -58,6 +77,8 @@ fun MovementsScreen(
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<MovementOleada2Dto?>(null) }
+    var filter by remember { mutableStateOf(MovementFilter.ALL) }
 
     LaunchedEffect(requestAddMovement) {
         if (requestAddMovement) {
@@ -72,91 +93,90 @@ fun MovementsScreen(
     var typeInput by remember { mutableStateOf("expense") }
 
     val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
+    val visible = state.movements.filter { filter.type == null || it.type.lowercase() == filter.type }
+    val grouped = visible.groupBy { it.occurredAt.take(10) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(300.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "HISTORIAL DE MOVIMIENTOS",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            Column(modifier = Modifier.padding(end = 56.dp)) {
+                Text(
+                    text = "HISTORIAL DE MOVIMIENTOS",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Movimientos",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Spacer(modifier = Modifier.height(12.dp))
 
-            state.errorMessage?.let { err ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Text(
-                        text = "Error: $err",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+            ) {
+                MovementFilter.entries.forEach { option ->
+                    FilterChip(
+                        selected = filter == option,
+                        onClick = { filter = option },
+                        label = { Text(option.label, style = MaterialTheme.typography.labelMedium) }
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(12.dp))
+
+            state.errorMessage?.let { err ->
+                NexumErrorState(
+                    message = err,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    onRetry = { onIntent(MovementsListIntent.LoadMovements) }
+                )
+            }
 
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
-            } else if (state.movements.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No tienes movimientos registrados.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Toca el botón + para agregar tu primer movimiento.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
+                NexumLoading(label = "Cargando movimientos…")
+            } else if (visible.isEmpty()) {
+                NexumEmptyState(
+                    icon = TablerIcons.Receipt,
+                    title = if (state.movements.isEmpty()) "Aún no tienes movimientos" else "Sin resultados en este filtro",
+                    message = if (state.movements.isEmpty()) {
+                        "No tienes movimientos registrados. Toca el botón + para agregar tu primer movimiento."
+                    } else {
+                        "Prueba con otro filtro para ver tus movimientos."
                     }
-                }
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    items(state.movements) { movement ->
-                        MovementItemCard(
-                            movement = movement,
-                            onDelete = { onIntent(MovementsListIntent.DeleteMovement(movement.id)) }
-                        )
+                    grouped.forEach { (day, dayMovements) ->
+                        item(key = "day-$day") {
+                            Text(
+                                text = day,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                        items(dayMovements, key = { it.id }) { movement ->
+                            MovementItemCard(
+                                movement = movement,
+                                onDelete = { pendingDelete = movement }
+                            )
+                        }
                     }
                 }
             }
@@ -175,12 +195,32 @@ fun MovementsScreen(
             Icon(Icons.Default.Add, contentDescription = "Nuevo Movimiento")
         }
 
+        pendingDelete?.let { target ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("Eliminar movimiento", fontWeight = FontWeight.Bold) },
+                text = { Text("¿Eliminar «${target.description}»? Esta acción actualizará tus saldos.") },
+                confirmButton = {
+                    Button(onClick = {
+                        onIntent(MovementsListIntent.DeleteMovement(target.id))
+                        pendingDelete = null
+                    }) { Text("Eliminar") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+                }
+            )
+        }
+
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
                 title = { Text("Nuevo Movimiento", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
                         OutlinedTextField(
                             value = conceptInput,
                             onValueChange = { conceptInput = it },
@@ -193,6 +233,7 @@ fun MovementsScreen(
                             onValueChange = { amountInput = it },
                             label = { Text("Monto (ej. 125.50)") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
 
@@ -225,7 +266,7 @@ fun MovementsScreen(
                                         },
                                         label = {
                                             Text(
-                                                text = "📌 ${CategoryLabelFormatter.format(budgetId)}",
+                                                text = CategoryLabelFormatter.format(budgetId),
                                                 style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                                             )
                                         }
@@ -268,25 +309,24 @@ fun MovementsScreen(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
                         ) {
-                            Button(
+                            FilterChip(
+                                selected = typeInput == "income",
                                 onClick = { typeInput = "income" },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (typeInput == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceVariant),
+                                label = { Text("Ingreso") },
                                 modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Ingreso")
-                            }
-                            Button(
+                            )
+                            FilterChip(
+                                selected = typeInput == "expense",
                                 onClick = { typeInput = "expense" },
-                                colors = ButtonDefaults.buttonColors(containerColor = if (typeInput == "expense") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surfaceVariant),
+                                label = { Text("Gasto") },
                                 modifier = Modifier.weight(1f)
-                            ) {
-                                Text("Gasto")
-                            }
+                            )
                         }
                     }
                 },
                 confirmButton = {
                     Button(
+                        enabled = !state.isSaving,
                         onClick = {
                             if (conceptInput.isNotBlank() && amountInput.isNotBlank()) {
                                 val targetCat = selectedBudgetInput?.ifBlank { null } ?: categoryInput.trim().lowercase().ifBlank { "otros" }
@@ -313,6 +353,13 @@ fun MovementsScreen(
 
 private data class MovementAmountStyle(val accent: Color, val prefix: String)
 
+private fun movementIcon(type: String): ImageVector = when (type.lowercase()) {
+    "income" -> TablerIcons.TrendingUp
+    "expense" -> TablerIcons.ArrowDownRight
+    "saving" -> TablerIcons.Coin
+    else -> TablerIcons.Receipt
+}
+
 @Composable
 private fun MovementItemCard(
     movement: MovementOleada2Dto,
@@ -324,32 +371,45 @@ private fun MovementItemCard(
         "saving" -> MovementAmountStyle(MaterialTheme.colorScheme.secondary, "")
         else -> MovementAmountStyle(MaterialTheme.colorScheme.onSurfaceVariant, "")
     }
+    val amountText = movement.amount.toDoubleOrNull()?.let { formatMoney(it) } ?: "$${movement.amount}"
     SkeuomorphicCard(accentColor = style.accent) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
+            NexumIconBadge(icon = movementIcon(movement.type), tint = style.accent)
+            Spacer(modifier = Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = movement.description,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = Color.White
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(4.dp))
+                Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${movement.type.uppercase()} • ${CategoryLabelFormatter.format(movement.categoryId).uppercase()} • ${movement.occurredAt.take(10)}",
+                    text = "${CategoryLabelFormatter.format(movement.categoryId)} • ${movement.occurredAt.take(10)}",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
+            Spacer(modifier = Modifier.size(8.dp))
             Text(
-                text = "${style.prefix}$${movement.amount}",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = style.accent
+                text = "${style.prefix}$amountText",
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = style.accent,
+                maxLines = 1
             )
-            TextButton(onClick = onDelete) {
-                Text(text = "×", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.headlineMedium)
+            IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
+                Icon(
+                    imageVector = TablerIcons.Trash,
+                    contentDescription = "Eliminar movimiento",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(18.dp)
+                )
             }
         }
     }

@@ -294,7 +294,7 @@ private fun CategoryBarChartCard(
                                     Text(
                                         text = "${cat.percentage}%",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.padding(top = 4.dp),
                                         maxLines = 1
                                     )
@@ -407,7 +407,7 @@ private fun ExpandedBarChartDialog(
                                         Text(
                                             text = "${cat.percentage}%",
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.padding(top = 4.dp),
                                             maxLines = 1
                                         )

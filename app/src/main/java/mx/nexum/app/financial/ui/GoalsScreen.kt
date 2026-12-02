@@ -43,6 +43,22 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.GoalOleada2Dto
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Plus
+import compose.icons.tablericons.Target
+import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumHeroCard
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.NexumPill
+import mx.nexum.app.core.ui.NexumProgressBar
+import mx.nexum.app.core.ui.formatMoney
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -56,91 +72,58 @@ fun GoalsScreen(
     var nameInput by remember { mutableStateOf("") }
     var targetInput by remember { mutableStateOf("") }
     var initialSavedInput by remember { mutableStateOf("") }
+    var targetDateInput by remember { mutableStateOf(java.time.LocalDate.now().plusYears(1).toString()) }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(300.dp)
-                .align(Alignment.Center)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "METAS DE AHORRO",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(8.dp))
+            Column(modifier = Modifier.padding(end = 56.dp)) {
+                Text(
+                    text = "METAS DE AHORRO",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Metas",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
             TextButton(onClick = { onIntent(GoalsIntent.OpenContributionDialog(null)) }) {
                 Text("Aportar a varias metas")
             }
-            Spacer(modifier = Modifier.height(8.dp))
 
             state.errorMessage?.let { err ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Text(
-                        text = "Error: $err",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                NexumErrorState(
+                    message = err,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    onRetry = { onIntent(GoalsIntent.LoadGoals) }
+                )
             }
 
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando metas…")
             } else if (state.goals.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No tienes metas de ahorro registradas.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Toca el botón + para crear tu primera meta.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-                }
+                NexumEmptyState(
+                    icon = TablerIcons.Target,
+                    title = "Aún no tienes metas",
+                    message = "No tienes metas de ahorro registradas. Toca el botón + para crear tu primera meta."
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    items(state.goals) { goal ->
+                    item(key = "goals-total") { GoalsTotalCard(state.goals) }
+                    items(state.goals, key = { it.id }) { goal ->
                         GoalCard(
                             goal = goal,
                             onContribute = { goalId -> onIntent(GoalsIntent.OpenContributionDialog(goalId)) }
@@ -181,12 +164,21 @@ fun GoalsScreen(
                             onValueChange = { targetInput = it },
                             label = { Text("Monto Objetivo (ej. 12000.00)") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
                             value = initialSavedInput,
                             onValueChange = { initialSavedInput = it },
                             label = { Text("Ahorro Inicial (ej. 500.00)") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = targetDateInput,
+                            onValueChange = { targetDateInput = it },
+                            label = { Text("Fecha objetivo (AAAA-MM-DD)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -196,7 +188,9 @@ fun GoalsScreen(
                     Button(
                         onClick = {
                             if (nameInput.isNotBlank() && targetInput.isNotBlank()) {
-                                onIntent(GoalsIntent.CreateGoal(nameInput.trim(), targetInput.trim(), initialSavedInput.trim(), "2027-12-31"))
+                                val safeDate = runCatching { java.time.LocalDate.parse(targetDateInput.trim()).toString() }
+                                    .getOrElse { java.time.LocalDate.now().plusYears(1).toString() }
+                                onIntent(GoalsIntent.CreateGoal(nameInput.trim(), targetInput.trim(), initialSavedInput.trim(), safeDate))
                             }
                             showAddDialog = false
                             nameInput = ""
@@ -311,6 +305,38 @@ fun GoalsScreen(
 }
 
 @Composable
+private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
+    val saved = goals.sumOf { it.savedAmount.toDoubleOrNull() ?: 0.0 }
+    val target = goals.sumOf { it.targetAmount.toDoubleOrNull() ?: 0.0 }
+    val progress = if (target > 0) (saved / target).toFloat() else 0f
+    NexumHeroCard {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "AHORRADO EN TUS METAS",
+                style = MaterialTheme.typography.labelMedium,
+                color = Color.White.copy(alpha = 0.72f)
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = formatMoney(saved),
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            NexumProgressBar(progress = progress, color = Color.White)
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}% de ${formatMoney(target)} en ${goals.size} ${if (goals.size == 1) "meta" else "metas"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = Color.White.copy(alpha = 0.85f)
+            )
+        }
+    }
+}
+
+@Composable
 private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit) {
     val saved = goal.savedAmount.toDoubleOrNull() ?: 0.0
     val target = goal.targetAmount.toDoubleOrNull() ?: 1.0
@@ -324,52 +350,55 @@ private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit) {
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "🎯 ${goal.name}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
-                )
-                Text(
-                    text = "$displayPercent%",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.tertiary
-                )
+                NexumIconBadge(icon = TablerIcons.Target, tint = MaterialTheme.colorScheme.tertiary)
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = goal.name,
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (goal.targetDate.isNotBlank()) {
+                        Text(
+                            text = "Para el ${goal.targetDate.take(10)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                NexumPill(text = "$displayPercent%", color = MaterialTheme.colorScheme.tertiary)
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            LinearProgressIndicator(
-                progress = { clampedProgress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
-                color = MaterialTheme.colorScheme.tertiary,
-                trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
-            )
+            Spacer(modifier = Modifier.height(12.dp))
+            NexumProgressBar(progress = clampedProgress, color = MaterialTheme.colorScheme.tertiary, height = 10)
             Spacer(modifier = Modifier.height(8.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Ahorro: $${goal.savedAmount}",
+                    text = "Ahorro: ${formatMoney(saved)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Meta: $${goal.targetAmount}",
+                    text = "Meta: ${formatMoney(target)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             Button(
                 onClick = { onContribute(goal.id) },
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Text("Aportar")
+                Icon(TablerIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Aportar", fontWeight = FontWeight.Bold)
             }
         }
     }

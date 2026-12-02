@@ -20,6 +20,22 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,9 +46,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -165,7 +179,7 @@ private fun hasActiveNetwork(context: Context): Boolean = try {
 @Composable
 fun MainAppShell(
     modifier: Modifier = Modifier,
-    isDarkTheme: Boolean = true,
+    isDarkTheme: Boolean = false,
     onThemeChanged: (Boolean) -> Unit = {},
     onLogout: () -> Unit = {},
     demoSession: DemoSessionController? = null,
@@ -473,26 +487,17 @@ fun MainAppShell(
     Scaffold(
         modifier = modifier,
         bottomBar = {
-            Column {
-                // Chrome Metallic Top Bezel Line
-                Box(
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shadowElevation = 16.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFF64748B),
-                                    Color(0xFFE2E8F0),
-                                    Color(0xFF64748B)
-                                )
-                            )
-                        )
-                )
-                NavigationBar(
-                    containerColor = Color(0xFF141722), // Brushed titanium surface
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    tonalElevation = 12.dp
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     val tabs = listOf(
                         MainTab.Summary,
@@ -504,47 +509,36 @@ fun MainAppShell(
                         MainTab.Profile
                     )
                     tabs.forEachIndexed { index, tab ->
-                        NavigationBarItem(
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.title,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            },
-                            label = null,
-                            alwaysShowLabel = false,
+                        NexumNavItem(
+                            tab = tab,
                             selected = selectedTab == tab,
                             onClick = { selectedTab = tab },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF0EA5E9),
-                                unselectedIconColor = Color(0xFF94A3B8),
-                                selectedTextColor = Color(0xFF0EA5E9),
-                                unselectedTextColor = Color(0xFF94A3B8),
-                                indicatorColor = Color(0xFF1E2433)
-                            )
+                            modifier = Modifier.weight(1f)
                         )
                         if (index == 2) {
-                            NavigationBarItem(
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Mic,
-                                        contentDescription = "Registrar por voz",
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                label = null,
-                                alwaysShowLabel = false,
-                                selected = activeOverlay == "voice",
-                                onClick = ::openVoiceOverlay,
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    unselectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer
-                                )
-                            )
+                            Box(
+                                modifier = Modifier.weight(1.15f),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Surface(
+                                    onClick = ::openVoiceOverlay,
+                                    modifier = Modifier
+                                        .offset(y = (-12).dp)
+                                        .size(56.dp),
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                                    shadowElevation = 8.dp
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.Mic,
+                                            contentDescription = "Registrar por voz",
+                                            modifier = Modifier.size(28.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -574,7 +568,8 @@ fun MainAppShell(
                         streakCelebrationKey = homeStreakCelebrationKey,
                         onOpenSettings = { selectedTab = MainTab.Settings },
                         onCreateAccount = { exitDemo(DemoExitTarget.REGISTER) },
-                        onExitDemo = { exitDemo(DemoExitTarget.LOGIN) }
+                        onExitDemo = { exitDemo(DemoExitTarget.LOGIN) },
+                        onRetry = { summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary) }
                     )
                     MainTab.Movements -> {
                         val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
@@ -631,6 +626,8 @@ fun MainAppShell(
                         notificationsViewModel.loadNotifications()
                         activeOverlay = "notifications"
                     },
+                    shape = CircleShape,
+                    elevation = FloatingActionButtonDefaults.elevation(2.dp, 2.dp, 2.dp, 2.dp),
                     containerColor = MaterialTheme.colorScheme.surfaceVariant,
                     contentColor = MaterialTheme.colorScheme.primary
                 ) {
@@ -638,7 +635,27 @@ fun MainAppShell(
                 }
             }
 
-            if (activeOverlay != null) {
+            if (activeOverlay == "voice") {
+                            val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                            VoiceAssistantDialog(
+                                state = registerState,
+                                onDismiss = { activeOverlay = null },
+                                onParseVoice = { text, callback ->
+                                    scope.launch {
+                                        when (val res = financialRepository.parseVoice(text, "es-MX")) {
+                                            is AuthResult.Success -> callback(res.data, null)
+                                            is AuthResult.Failure -> callback(null, res.error.message)
+                                        }
+                                    }
+                                },
+                                onIntent = registerViewModel::onIntent,
+                                configuredBudgets = userBudgetCategories
+                            )
+            }
+
+            if (activeOverlay != null && activeOverlay != "voice") {
                 Dialog(onDismissRequest = { activeOverlay = null }) {
                     Surface(
                         modifier = Modifier
@@ -687,28 +704,9 @@ fun MainAppShell(
                                             }
                                         }
                                     )
-                                    "voice" -> {
-                                        val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
-                                            .filter { it.isNotBlank() }
-                                            .distinct()
-                                        VoiceAssistantDialog(
-                                            state = registerState,
-                                            onDismiss = { activeOverlay = null },
-                                            onParseVoice = { text, callback ->
-                                                scope.launch {
-                                                    when (val res = financialRepository.parseVoice(text, "es-MX")) {
-                                                        is AuthResult.Success -> callback(res.data, null)
-                                                        is AuthResult.Failure -> callback(null, res.error.message)
-                                                    }
-                                                }
-                                            },
-                                            onIntent = registerViewModel::onIntent,
-                                            configuredBudgets = userBudgetCategories
-                                        )
-                                    }
                                 }
                             }
-                            if (activeOverlay != "voice" && activeOverlay != "export") {
+                            if (activeOverlay != "export") {
                                 TextButton(
                                     onClick = { activeOverlay = null },
                                     modifier = Modifier
@@ -723,5 +721,64 @@ fun MainAppShell(
                 }
             }
         }
+    }
+}
+
+private fun MainTab.shortLabel(): String = when (this) {
+    MainTab.Summary -> "Inicio"
+    MainTab.Movements -> "Movs."
+    MainTab.Recurring -> "Pagos"
+    MainTab.Goals -> "Metas"
+    MainTab.Budgets -> "Presup."
+    MainTab.Analytics -> "Análisis"
+    MainTab.Profile -> "Perfil"
+    MainTab.Settings -> "Ajustes"
+}
+
+@Composable
+private fun NexumNavItem(
+    tab: MainTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .height(28.dp)
+                .fillMaxWidth(0.82f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = tab.icon,
+                contentDescription = tab.title,
+                modifier = Modifier.size(22.dp),
+                tint = tint
+            )
+        }
+        Text(
+            text = tab.shortLabel(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+            ),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Clip
+        )
     }
 }

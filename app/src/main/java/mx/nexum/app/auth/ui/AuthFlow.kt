@@ -42,7 +42,7 @@ class AuthFlowViewModel : ViewModel() {
 @Composable
 fun AuthFlow(
     modifier: Modifier = Modifier,
-    isDarkTheme: Boolean = true,
+    isDarkTheme: Boolean = false,
     onThemeChanged: (Boolean) -> Unit = {}
 ) {
     val flowViewModel: AuthFlowViewModel = viewModel()

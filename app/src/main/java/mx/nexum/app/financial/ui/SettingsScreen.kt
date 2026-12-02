@@ -94,13 +94,13 @@ fun SettingsScreen(
                     ) {
                         Column {
                             Text(
-                                text = "Apariencia Aero",
+                                text = "Apariencia",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (state.isDarkTheme) "Modo Oscuro Metálico Hi-Fi" else "Modo Claro Luminoso",
+                                text = if (state.isDarkTheme) "Modo oscuro" else "Modo claro",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

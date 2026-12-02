@@ -17,7 +17,7 @@ data class SettingsUiState(
     val currentPassword: String = "",
     val newPassword: String = "",
     val confirmPassword: String = "",
-    val isDarkTheme: Boolean = true,
+    val isDarkTheme: Boolean = false,
     val demoBootstrapEnabled: Boolean = false,
     val demoScope: String = "sandbox",
     val demoActive: Boolean = false,

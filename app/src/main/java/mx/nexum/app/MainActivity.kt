@@ -21,7 +21,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         val prefs = getSharedPreferences("nexum_theme_prefs", MODE_PRIVATE)
         setContent {
-            var isDarkTheme by remember { mutableStateOf(prefs.getBoolean("is_dark_theme", true)) }
+            var isDarkTheme by remember { mutableStateOf(prefs.getBoolean("is_dark_theme", false)) }
             NexumTheme(darkTheme = isDarkTheme) {
                 AuthFlow(
                     isDarkTheme = isDarkTheme,
