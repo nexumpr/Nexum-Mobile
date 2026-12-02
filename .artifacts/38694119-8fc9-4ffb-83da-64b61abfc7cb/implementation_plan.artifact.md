@@ -1,34 +1,30 @@
-# Plan de Implementación — Restauración Definitiva de Todas las Funcionalidades de Hoy
+# Plan de Implementación — Gráfica de Barras de Gastos en Analítica (`AnalyticsScreen.kt`)
 
-Este plan detalla la reincorporación exacta de los 8 bloques de características solicitados por el usuario, sin experimentos de diseño adicionales:
+Este plan detalla la creación e integración de una **Gráfica de Barras Interactiva (`CategoryBarChartCard`)** en la pantalla de **Analítica e IA Financiera (`AnalyticsScreen.kt`)**:
+1. **Componente de Gráfica de Barras Verticales en Jetpack Compose:**
+   - Un contenedor visual en Canvas/Surface que dibuja barras verticales de colores para cada categoría de gasto registrada en el periodo activo.
+   - Muestra el monto consumido en la parte superior de cada barra, el porcentaje relativo y la etiqueta de la categoría en la base.
+2. **Visualización Dual:**
+   - Permite al usuario ver tanto la distribución porcentual en tarjetas como la nueva gráfica de barras comparativa de gastos.
 
-1. **Sincronización en Tiempo Real y Saldo Líquido Histórico (`MainAppShell.kt`, `FinancialRepository.kt`, `FinancialSummaryViewModel.kt`):**
-   - Refresco automático al cambiar a Resumen, escucha de eventos de movimientos/metas para actualizar Presupuestos en tiempo real, y cálculo de Saldo Líquido acumulando el 100% de movimientos desde la creación de la cuenta (con fallback a `GET /income`).
-2. **Últimos Movimientos en el Panel Principal (`FinancialSummaryScreen.kt`, `FinancialSummaryViewModel.kt`):**
-   - Carga y renderizado de transacciones recientes en la pantalla de inicio.
-3. **Gestión Integral de Presupuestos con Nombres Libres, `+ Gasto`, `✎` y `×` (`BudgetsScreen.kt`, `BudgetsViewModel.kt`):**
-   - Soporte para nombres personalizados (ej. `"PC de Miku"`), botón directo `+ Gasto`, edición (`✎`) y borrado (`×`).
-4. **Fusión Atómica de Consumo de Presupuestos (`BudgetsViewModel.kt`):**
-   - Fusión del consumo del servidor con la suma de gastos locales para llenar las barras de avance en tiempo real.
-5. **Asistente de Voz y Movimientos con Presupuestos `📌` (`VoiceAssistantDialog.kt`, `MovementsScreen.kt`, `RegisterMovementViewModel.kt`, `CategoryNormalizer.kt`):**
-   - Normalizador canónico, chips `📌` para presupuestos del usuario en voz y movimientos, y validación flexible de categorías.
-6. **Analítica con Mentoría Financiera IA (`AnalyticsScreen.kt`):**
-   - Recomendaciones enriquecidas con estrategias financieras viables (50/30/20).
-7. **Mascota Cerdito con Imágenes PNG (`DailyStreakPiggyCard.kt`):**
-   - Uso de `piggy_*_custom.png`.
+---
+
+## User Review Required
+
+> [!IMPORTANT]
+> Revisa la propuesta para la Gráfica de Barras de Gastos en Analítica:
+
+1. **Gráfica de Barras de Gastos:**
+   - Visualización gráfica de barras verticales agrupadas por categoría con montos y porcentajes.
 
 ---
 
 ## Proposed Changes
 
-### Archivos Financieros y UI en `mx.nexum.app.financial.ui` y `mx.nexum.app.financial.data`
+### Pantalla de Analítica (`mx.nexum.app.financial.ui`)
 
-#### [NEW] [CategoryNormalizer.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/CategoryNormalizer.kt)
-#### [MODIFY] [FinancialRepository.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/data/FinancialRepository.kt)
-#### [MODIFY] [FinancialSummaryViewModel.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/FinancialSummaryViewModel.kt) & [FinancialSummaryScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/FinancialSummaryScreen.kt)
-#### [MODIFY] [BudgetsViewModel.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/BudgetsViewModel.kt) & [BudgetsScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/BudgetsScreen.kt)
-#### [MODIFY] [MovementsScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/MovementsScreen.kt) & [VoiceAssistantDialog.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/VoiceAssistantDialog.kt) & [RegisterMovementViewModel.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/RegisterMovementViewModel.kt)
-#### [MODIFY] [AnalyticsScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/AnalyticsScreen.kt) & [DailyStreakPiggyCard.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/DailyStreakPiggyCard.kt) & [MainAppShell.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/MainAppShell.kt)
+#### [MODIFY] [AnalyticsScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/AnalyticsScreen.kt)
+- Crear el composable `CategoryBarChartCard(categories: List<CategoryAnalyticDto>)` y renderizarlo arriba de la distribución por tarjetas.
 
 ---
 

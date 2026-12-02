@@ -1,13 +1,13 @@
-# Walkthrough — Habilitación Incondicional de Confirmación al Seleccionar Presupuestos
+# Walkthrough — Visibilidad del Porcentaje en Barras Altas
 
-He corregido el validador `MovementInputValidator` para que al seleccionar cualquier presupuesto del usuario (ej. `📌 PC de Miku`, `📌 Comida`, etc.) el botón **"Confirmar y guardar"** permanezca **100% habilitado y activo**.
+He corregido la visibilidad del porcentaje cuando la barra de la gráfica es alta en [AnalyticsScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/AnalyticsScreen.kt).
 
 ## Cambios Realizados
 
-### 1. Habilitación de Confirmación Táctil (`RegisterMovementViewModel.kt`)
-- **[MODIFY] [RegisterMovementViewModel.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/RegisterMovementViewModel.kt)**
-  - `MovementInputValidator.validateCategory` validaba estrictamente la categoría contra la lista estática reducida del catálogo. Al seleccionar un presupuesto personalizado como `"PC de Miku"`, el validador devolvía un error en segundo plano y deshabilitaba el botón de confirmación (`canConfirmMovement = false`).
-  - Se corrigió la regla para que cualquier presupuesto seleccionado o categoría no vacía sea válido (`null`), de modo que el botón **"Confirmar y guardar" / "Registrar en Servidor"** se habilite de inmediato al tocar el chip del presupuesto.
+### 1. Visibilidad Adaptativa del Porcentaje (`AnalyticsScreen.kt`)
+- **[MODIFY] [AnalyticsScreen.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/AnalyticsScreen.kt)**
+  - Anteriormente, cuando una categoría tenía un porcentaje/monto muy alto (ej. 80% o 100%), la barra crecía tanto que empujaba el porcentaje fuera del límite inferior de la pantalla o lo cortaba en la base.
+  - Se implementó un renderizado adaptativo: si la barra es alta ($\ge 35\%$), el texto de porcentaje (ej. `85%`) se dibuja **dentro de la parte superior de la propia barra en color blanco de alto contraste**, garantizando visibilidad total sin importar qué tan alta sea la columna.
 
 ---
 
