@@ -338,12 +338,53 @@ class FinancialRepositoryImpl(
         try {
             val token = tokenStorage.current()?.accessToken ?: ""
             val response = api.getFinancialSummaryOleada3("Bearer $token", null)
+            var monthlyIncome = response.income.toDoubleOrNull() ?: 0.0
+
+            if (monthlyIncome == 0.0) {
+                runCatching {
+                    val baseIncomeRes = getIncome()
+                    if (baseIncomeRes is AuthResult.Success) {
+                        monthlyIncome = baseIncomeRes.data.amount.toDoubleOrNull() ?: 0.0
+                    }
+                }
+            }
+
+            var totalExpenses = response.expenses.toDoubleOrNull() ?: 0.0
+            var totalSavings = response.savings.toDoubleOrNull() ?: 0.0
+            var totalIncome = monthlyIncome
+
+            runCatching {
+                val allMovementsRes = getMovementsOleada2(limit = 100)
+                if (allMovementsRes is AuthResult.Success) {
+                    val movements = allMovementsRes.data
+                    var movExpenses = 0.0
+                    var movIncomes = 0.0
+                    var movSavings = 0.0
+
+                    for (m in movements) {
+                        val amt = m.amount.toDoubleOrNull() ?: 0.0
+                        val t = m.type.lowercase()
+                        when {
+                            t == "expense" || t == "gasto" -> movExpenses += amt
+                            t == "income" || t == "ingreso" -> movIncomes += amt
+                            t == "saving" || t == "ahorro" -> movSavings += amt
+                        }
+                    }
+
+                    if (movExpenses > 0.0) totalExpenses = movExpenses
+                    if (movSavings > 0.0) totalSavings = movSavings
+                    if (movIncomes > 0.0) totalIncome = monthlyIncome + movIncomes
+                }
+            }
+
+            val availableVal = (totalIncome - totalExpenses - totalSavings).coerceAtLeast(0.0)
+
             val summary = FinancialSummaryResponse(
-                income = response.income.toDoubleOrNull() ?: 0.0,
-                fixedExpenses = response.expenses.toDoubleOrNull() ?: 0.0,
+                income = totalIncome,
+                fixedExpenses = totalExpenses,
                 variableExpenses = 0.0,
-                savings = response.savings.toDoubleOrNull() ?: 0.0,
-                available = response.net.toDoubleOrNull() ?: 0.0
+                savings = totalSavings,
+                available = availableVal
             )
             AuthResult.Success(summary)
         } catch (error: Throwable) {

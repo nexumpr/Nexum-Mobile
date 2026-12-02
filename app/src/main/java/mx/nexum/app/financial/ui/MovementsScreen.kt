@@ -1,6 +1,7 @@
 package mx.nexum.app.financial.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -21,6 +23,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +52,7 @@ import mx.nexum.app.ui.theme.NexumTheme
 fun MovementsScreen(
     state: MovementsListUiState,
     onIntent: (MovementsListIntent) -> Unit,
+    configuredBudgets: List<String> = emptyList(),
     requestAddMovement: Boolean = false,
     onAddMovementConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -63,7 +67,11 @@ fun MovementsScreen(
     }
     var conceptInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
+    var selectedBudgetInput by remember { mutableStateOf<String?>(null) }
+    var categoryInput by remember { mutableStateOf("comida") }
     var typeInput by remember { mutableStateOf("expense") }
+
+    val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
 
     Box(
         modifier = modifier
@@ -172,7 +180,7 @@ fun MovementsScreen(
                 onDismissRequest = { showAddDialog = false },
                 title = { Text("Nuevo Movimiento", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         OutlinedTextField(
                             value = conceptInput,
                             onValueChange = { conceptInput = it },
@@ -187,6 +195,75 @@ fun MovementsScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+
+                        // 1. Independent Budget Selector (Optional)
+                        if (configuredBudgets.isNotEmpty()) {
+                            Text(
+                                text = "1. Presupuesto Creado (Opcional):",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                val noneSelected = selectedBudgetInput == null
+                                FilterChip(
+                                    selected = noneSelected,
+                                    onClick = { selectedBudgetInput = null },
+                                    label = { Text("Ninguno", style = MaterialTheme.typography.labelSmall) }
+                                )
+                                configuredBudgets.forEach { budgetId ->
+                                    val isSelected = selectedBudgetInput == budgetId
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            selectedBudgetInput = budgetId
+                                            categoryInput = CategoryNormalizer.normalize(budgetId)
+                                        },
+                                        label = {
+                                            Text(
+                                                text = "📌 ${CategoryLabelFormatter.format(budgetId)}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+                        }
+
+                        // 2. Independent Catalog Category Selector
+                        Text(
+                            text = "2. Categoría Independiente (Catálogo):",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.secondary
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            canonicalCategories.forEach { cat ->
+                                val isSelected = categoryInput == cat && selectedBudgetInput == null
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        categoryInput = cat
+                                        selectedBudgetInput = null
+                                    },
+                                    label = {
+                                        Text(
+                                            text = CategoryLabelFormatter.format(cat),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
                         Row(
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier.fillMaxWidth()
@@ -212,11 +289,13 @@ fun MovementsScreen(
                     Button(
                         onClick = {
                             if (conceptInput.isNotBlank() && amountInput.isNotBlank()) {
-                                onIntent(MovementsListIntent.CreateMovement(conceptInput.trim(), amountInput.trim(), "otros", typeInput))
+                                val targetCat = selectedBudgetInput?.ifBlank { null } ?: categoryInput.trim().lowercase().ifBlank { "otros" }
+                                onIntent(MovementsListIntent.CreateMovement(conceptInput.trim(), amountInput.trim(), targetCat, typeInput))
                             }
                             showAddDialog = false
                             conceptInput = ""
                             amountInput = ""
+                            selectedBudgetInput = null
                         }
                     ) {
                         Text("Registrar en Servidor")
@@ -255,11 +334,11 @@ private fun MovementItemCard(
                 Text(
                     text = movement.description,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = Color.White
                 )
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
-                    text = "${movement.type.uppercase()} • ${movement.occurredAt.take(10)}",
+                    text = "${movement.type.uppercase()} • ${CategoryLabelFormatter.format(movement.categoryId).uppercase()} • ${movement.occurredAt.take(10)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

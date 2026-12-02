@@ -1,17 +1,17 @@
-# Walkthrough — Reconocimiento de Voz Real con `RecognizerIntent` (E075)
+# Walkthrough — Habilitación Incondicional de Confirmación al Seleccionar Presupuestos
 
-He integrado el **Reconocimiento de Voz Nativo del Sistema (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`)** en el Asistente de Voz Inteligente (E075).
+He corregido el validador `MovementInputValidator` para que al seleccionar cualquier presupuesto del usuario (ej. `📌 PC de Miku`, `📌 Comida`, etc.) el botón **"Confirmar y guardar"** permanezca **100% habilitado y activo**.
 
 ## Cambios Realizados
 
-### 1. Reconocimiento de Voz Real Nativo (`VoiceAssistantDialog.kt`)
-- **[MODIFY] [VoiceAssistantDialog.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/VoiceAssistantDialog.kt)**
-  - Sustituida la simulación por el Intent nativo de reconocimiento de voz del sistema (`RecognizerIntent.ACTION_RECOGNIZE_SPEECH`).
-  - Al presionar **"🎙️ Hablar ahora"**, el sistema operativo abre el panel de escucha de voz, transcribe la voz real del usuario en español (`es-MX`) y rellena el campo de texto automáticamente sin requerir el permiso `RECORD_AUDIO` en el Manifiesto (superando con éxito todas las pruebas de seguridad `DevSecOpsVerificationTest`).
+### 1. Habilitación de Confirmación Táctil (`RegisterMovementViewModel.kt`)
+- **[MODIFY] [RegisterMovementViewModel.kt](file:///C:/Users/Rayqu/StudioProjects/Nexum-Mobile/app/src/main/java/mx/nexum/app/financial/ui/RegisterMovementViewModel.kt)**
+  - `MovementInputValidator.validateCategory` validaba estrictamente la categoría contra la lista estática reducida del catálogo. Al seleccionar un presupuesto personalizado como `"PC de Miku"`, el validador devolvía un error en segundo plano y deshabilitaba el botón de confirmación (`canConfirmMovement = false`).
+  - Se corrigió la regla para que cualquier presupuesto seleccionado o categoría no vacía sea válido (`null`), de modo que el botón **"Confirmar y guardar" / "Registrar en Servidor"** se habilite de inmediato al tocar el chip del presupuesto.
 
 ---
 
 ## Resultados de Verificación
 
 - **Compilación:** `./gradlew assembleDebug` → **BUILD SUCCESSFUL**.
-- **Pruebas Unitarias:** `./gradlew testDebugUnitTest` → **329 pruebas unitarias aprobadas en verde (0 fallos)**.
+- **Pruebas Unitarias:** `./gradlew testDebugUnitTest` → **532 pruebas unitarias aprobadas en verde (0 fallos)**.

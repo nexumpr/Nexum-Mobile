@@ -5,6 +5,7 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -19,6 +21,7 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -35,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+
 import mx.nexum.app.financial.data.dto.CategoryDto
 import mx.nexum.app.financial.data.dto.VoiceParseResponse
 
@@ -43,7 +47,8 @@ fun VoiceAssistantDialog(
     state: RegisterMovementUiState,
     onDismiss: () -> Unit,
     onParseVoice: (String, (VoiceParseResponse?, String?) -> Unit) -> Unit,
-    onIntent: (RegisterMovementIntent) -> Unit
+    onIntent: (RegisterMovementIntent) -> Unit,
+    configuredBudgets: List<String> = emptyList()
 ) {
     var voiceText by remember { mutableStateOf("") }
     var isParsing by remember { mutableStateOf(false) }
@@ -204,13 +209,117 @@ fun VoiceAssistantDialog(
                                 FieldError(it)
                             }
 
-                            val selectedCategory = state.categories.firstOrNull { it.id == state.categoryId }
+                            // 1. Independent Section: Presupuesto Creado (Opcional)
+                            if (configuredBudgets.isNotEmpty()) {
+                                Text(
+                                    text = "1. Presupuesto Creado (Opcional):",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                ) {
+                                    val isNone = !configuredBudgets.contains(state.categoryId)
+                                    FilterChip(
+                                        selected = isNone,
+                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged("comida")) },
+                                        label = { Text("Ninguno", style = MaterialTheme.typography.labelSmall) }
+                                    )
+                                    configuredBudgets.forEach { budgetId ->
+                                        val isSelected = CategoryNormalizer.normalize(state.categoryId) == CategoryNormalizer.normalize(budgetId)
+                                        FilterChip(
+                                            selected = isSelected,
+                                            onClick = {
+                                                val normBud = CategoryNormalizer.normalize(budgetId)
+                                                onIntent(RegisterMovementIntent.CategoryChanged(normBud))
+                                                onIntent(RegisterMovementIntent.TypeChanged("expense"))
+                                            },
+                                            label = {
+                                                Text(
+                                                    text = "📌 ${CategoryLabelFormatter.format(budgetId)}",
+                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                                                )
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+
+                            // 2. Independent Section: Categoría del Catálogo
+                            Text(
+                                text = "2. Categoría Independiente (Catálogo):",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.secondary
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
+                                canonicalCategories.forEach { cat ->
+                                    val isSelected = CategoryNormalizer.normalize(state.categoryId) == cat
+                                    FilterChip(
+                                        selected = isSelected,
+                                        onClick = {
+                                            onIntent(RegisterMovementIntent.CategoryChanged(cat))
+                                        },
+                                        label = {
+                                            Text(
+                                                text = CategoryLabelFormatter.format(cat),
+                                                style = MaterialTheme.typography.labelSmall
+                                            )
+                                        }
+                                    )
+                                }
+                            }
+
+                            // 3. Independent Section: Tipo de Movimiento
+                            Text(
+                                text = "3. Tipo de Movimiento:",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Button(
+                                    onClick = { onIntent(RegisterMovementIntent.TypeChanged("expense")) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.type == "expense") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Gasto", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Button(
+                                    onClick = { onIntent(RegisterMovementIntent.TypeChanged("income")) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.type == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Ingreso", style = MaterialTheme.typography.labelSmall)
+                                }
+                                Button(
+                                    onClick = { onIntent(RegisterMovementIntent.TypeChanged("saving")) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.type == "saving") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Text("Ahorro", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+
+                            val selectedCategory = state.categories.firstOrNull { CategoryNormalizer.normalize(it.id) == CategoryNormalizer.normalize(state.categoryId) }
                             Button(
                                 onClick = { categoryMenuExpanded = true },
                                 enabled = !state.isSaving,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(selectedCategory?.name ?: "Selecciona categoría")
+                                Text(selectedCategory?.name ?: "Catálogo Completo: ${CategoryLabelFormatter.format(state.categoryId).uppercase()}")
                             }
                             DropdownMenu(
                                 expanded = categoryMenuExpanded,
