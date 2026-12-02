@@ -50,6 +50,21 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.RecurringPaymentOleada2Dto
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.KeyboardType
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Check
+import compose.icons.tablericons.Pencil
+import compose.icons.tablericons.Repeat
+import compose.icons.tablericons.Trash
+import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.formatMoney
 import mx.nexum.app.ui.theme.NexumTheme
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -64,6 +79,7 @@ fun RecurringPaymentsScreen(
     var showAddDialog by remember { mutableStateOf(false) }
     var editingPayment by remember { mutableStateOf<RecurringPaymentOleada2Dto?>(null) }
     var deletingPaymentId by remember { mutableStateOf<String?>(null) }
+    var recordingPayment by remember { mutableStateOf<RecurringPaymentOleada2Dto?>(null) }
 
     var conceptInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
@@ -76,90 +92,70 @@ fun RecurringPaymentsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(300.dp)
-                .align(Alignment.BottomStart)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.12f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 80.dp, start = 16.dp, end = 16.dp, bottom = 16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "PAGOS RECURRENTES",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-
-            state.errorMessage?.let { err ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Text(
-                        text = "Error: $err",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+            Column(modifier = Modifier.padding(end = 56.dp)) {
+                Text(
+                    text = "PAGOS RECURRENTES",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Pagos",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
             }
-
+            Spacer(modifier = Modifier.height(12.dp))
+            state.errorMessage?.let { err ->
+                NexumErrorState(
+                    message = err,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    onRetry = { onIntent(RecurringPaymentsIntent.LoadPayments) }
+                )
+            }
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando pagos…")
             } else if (state.payments.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No tienes pagos programados.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Toca el botón + para agregar tu primer pago recurrente.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-                }
+                NexumEmptyState(
+                    icon = TablerIcons.Repeat,
+                    title = "Sin pagos programados",
+                    message = "No tienes pagos programados. Toca el botón + para agregar tu primer pago recurrente."
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    items(state.payments) { payment ->
+                    items(state.payments, key = { it.id }) { payment ->
                         RecurringPaymentCard(
                             payment = payment,
-                            onRecordPayment = { onIntent(RecurringPaymentsIntent.RecordPayment(payment.id, payment.amount)) },
+                            onRecordPayment = { recordingPayment = payment },
                             onEdit = { editingPayment = payment },
                             onDelete = { deletingPaymentId = payment.id }
                         )
                     }
                 }
             }
+        }
+
+        recordingPayment?.let { target ->
+            AlertDialog(
+                onDismissRequest = { recordingPayment = null },
+                title = { Text("Registrar pago", fontWeight = FontWeight.Bold) },
+                text = { Text("¿Registrar el pago de «${target.name}» por ${formatMoney(target.amount.toDoubleOrNull() ?: 0.0)}? Se creará un movimiento de gasto.") },
+                confirmButton = {
+                    Button(onClick = {
+                        onIntent(RecurringPaymentsIntent.RecordPayment(target.id, target.amount))
+                        recordingPayment = null
+                    }) { Text("Registrar") }
+                },
+                dismissButton = { TextButton(onClick = { recordingPayment = null }) { Text("Cancelar") } }
+            )
         }
 
         // FAB to add real recurring payment
@@ -181,7 +177,7 @@ fun RecurringPaymentsScreen(
                 onDismissRequest = { showAddDialog = false },
                 title = { Text("Nuevo Pago Recurrente", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                         OutlinedTextField(
                             value = conceptInput,
                             onValueChange = { conceptInput = it },
@@ -194,6 +190,7 @@ fun RecurringPaymentsScreen(
                             onValueChange = { amountInput = it },
                             label = { Text("Monto (ej. 3500.00)") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
                         RecurringReadOnlyDateField(
@@ -279,6 +276,7 @@ fun RecurringPaymentsScreen(
                             onValueChange = { editAmount = it },
                             label = { Text("Monto ($)") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
@@ -307,7 +305,7 @@ fun RecurringPaymentsScreen(
                             editingPayment = null
                         }
                     ) {
-                        Text("Guardar Cambios (PATCH)")
+                        Text("Guardar Cambios")
                     }
                 },
                 dismissButton = {
@@ -359,6 +357,7 @@ private fun RecurringPaymentCard(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                NexumIconBadge(icon = TablerIcons.Repeat, tint = MaterialTheme.colorScheme.primary)
                 Column(modifier = Modifier.weight(0.68f)) {
                     Text(
                         text = payment.name,
@@ -367,18 +366,27 @@ private fun RecurringPaymentCard(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${payment.type.uppercase()} • ${payment.frequency}",
+                        text = "${recurringTypeLabel(payment.type)} • ${recurringFrequencyLabel(payment.frequency)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    if (payment.nextDueDate.isNotBlank()) {
+                        Text(
+                            text = "Próximo: ${payment.nextDueDate.take(10)}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 Text(
-                    text = "$${payment.amount}",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    text = formatMoney(payment.amount.toDoubleOrNull() ?: 0.0),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.End,
                     maxLines = 1,
@@ -391,18 +399,35 @@ private fun RecurringPaymentCard(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.End
             ) {
-                TextButton(onClick = onRecordPayment) {
-                    Text(text = "✓", color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.headlineSmall)
+                IconButton(onClick = onRecordPayment) {
+                    Icon(TablerIcons.Check, contentDescription = "Registrar pago de ${payment.name}", tint = MaterialTheme.colorScheme.tertiary)
                 }
-                TextButton(onClick = onEdit) {
-                    Text(text = "✎", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.titleLarge)
+                IconButton(onClick = onEdit) {
+                    Icon(TablerIcons.Pencil, contentDescription = "Editar ${payment.name}", tint = MaterialTheme.colorScheme.primary)
                 }
-                TextButton(onClick = onDelete) {
-                    Text(text = "×", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.headlineMedium)
+                IconButton(onClick = onDelete) {
+                    Icon(TablerIcons.Trash, contentDescription = "Desactivar ${payment.name}", tint = MaterialTheme.colorScheme.error)
                 }
             }
         }
     }
+}
+
+private fun recurringFrequencyLabel(raw: String): String = when (raw.lowercase()) {
+    "daily" -> "Diario"
+    "weekly" -> "Semanal"
+    "biweekly" -> "Quincenal"
+    "monthly" -> "Mensual"
+    "quarterly" -> "Trimestral"
+    "yearly", "annual" -> "Anual"
+    else -> raw.replaceFirstChar { it.uppercase() }
+}
+
+private fun recurringTypeLabel(raw: String): String = when (raw.lowercase()) {
+    "expense" -> "Gasto"
+    "income" -> "Ingreso"
+    "saving" -> "Ahorro"
+    else -> raw.replaceFirstChar { it.uppercase() }
 }
 
 private enum class RecurringDateField {

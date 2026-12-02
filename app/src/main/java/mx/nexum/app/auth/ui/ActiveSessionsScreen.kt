@@ -20,6 +20,15 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.heightIn
+import compose.icons.TablerIcons
+import compose.icons.tablericons.DeviceMobile
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.NexumPill
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -62,11 +71,8 @@ fun ActiveSessionsScreen(
                 title = {
                     Text(
                         text = "Sesiones Activas",
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.sp
-                        ),
-                        color = MaterialTheme.colorScheme.primary
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                 },
                 navigationIcon = {
@@ -103,7 +109,7 @@ fun ActiveSessionsScreen(
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.surface
+                    containerColor = MaterialTheme.colorScheme.background
                 )
             )
         }
@@ -114,36 +120,10 @@ fun ActiveSessionsScreen(
                 .padding(innerPadding)
                 .background(MaterialTheme.colorScheme.background)
         ) {
-            // Ambient Cyber Glow
-            Box(
-                modifier = Modifier
-                    .size(300.dp)
-                    .align(Alignment.TopEnd)
-                    .background(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                                Color.Transparent
-                            )
-                        )
-                    )
-            )
-
             when {
                 state.isLoading && state.sessions.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.height(16.dp))
-                            Text(
-                                text = "Consultando sesiones activas...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        NexumLoading(label = "Consultando sesiones activas...")
                     }
                 }
 
@@ -154,53 +134,19 @@ fun ActiveSessionsScreen(
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Card(
-                            colors = CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.8f)
-                            ),
-                            shape = RoundedCornerShape(16.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(20.dp),
-                                horizontalAlignment = Alignment.CenterHorizontally
-                            ) {
-                                Text(
-                                    text = "Error al cargar sesiones",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = state.errorMessage,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onErrorContainer
-                                )
-                                Spacer(modifier = Modifier.height(16.dp))
-                                Button(
-                                    onClick = { onIntent(SessionsIntent.LoadSessions) },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = MaterialTheme.colorScheme.error
-                                    )
-                                ) {
-                                    Text("Reintentar")
-                                }
-                            }
-                        }
+                        NexumErrorState(
+                            message = state.errorMessage,
+                            onRetry = { onIntent(SessionsIntent.LoadSessions) }
+                        )
                     }
                 }
 
                 state.sessions.isEmpty() -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "No se encontraron sesiones activas.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    NexumEmptyState(
+                        icon = TablerIcons.DeviceMobile,
+                        title = "Sin sesiones",
+                        message = "No se encontraron sesiones activas."
+                    )
                 }
 
                 else -> {
@@ -299,7 +245,7 @@ fun ActiveSessionsScreen(
                             text = if (session.isCurrent) {
                                 "¿Deseas cerrar tu sesión actual? Se cerrará la sesión en este dispositivo y tendrás que volver a iniciar sesión."
                             } else {
-                                "¿Deseas cerrar la sesión ${session.shortId}? Se revocará el acceso en ese dispositivo."
+                                "¿Deseas cerrar la sesión de ese dispositivo? Se revocará su acceso y tendrá que iniciar sesión de nuevo."
                             },
                             style = MaterialTheme.typography.bodyMedium
                         )
@@ -334,119 +280,70 @@ private fun SessionCard(
     onRevokeClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = if (session.isCurrent) {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.9f)
-            } else {
-                MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-            }
-        ),
-        elevation = CardDefaults.cardElevation(defaultElevation = if (session.isCurrent) 4.dp else 1.dp)
+    NexumCard(
+        modifier = modifier,
+        accent = if (session.isCurrent) MaterialTheme.colorScheme.primary else null
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = session.shortId,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface
+                NexumIconBadge(
+                    icon = TablerIcons.DeviceMobile,
+                    tint = if (session.isRevoked) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
                 )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    if (session.isCurrent) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer
-                        ) {
-                            Text(
-                                text = "Sesión actual",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    if (session.isRevoked) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
-                        ) {
-                            Text(
-                                text = "Revocada",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = MaterialTheme.colorScheme.onErrorContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    } else if (!session.isCurrent) {
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = MaterialTheme.colorScheme.secondaryContainer
-                        ) {
-                            Text(
-                                text = "Activa",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
-                                color = MaterialTheme.colorScheme.onSecondaryContainer,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (session.isCurrent) "Este dispositivo" else "Dispositivo conectado",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = session.formattedLastSeenAt,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                when {
+                    session.isRevoked -> NexumPill("Revocada", MaterialTheme.colorScheme.error)
+                    session.isCurrent -> NexumPill("Sesión actual", MaterialTheme.colorScheme.primary)
+                    else -> NexumPill("Activa", MaterialTheme.colorScheme.tertiary)
                 }
             }
 
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = session.formattedLastSeenAt,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-
-            Spacer(modifier = Modifier.height(4.dp))
-
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = session.formattedCreatedAt,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
 
             if (!session.isRevoked) {
                 Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                OutlinedButton(
+                    onClick = onRevokeClick,
+                    enabled = !isRevoking,
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.error
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 48.dp)
+                        .semantics {
+                            contentDescription = "Cerrar sesión de este dispositivo"
+                        }
                 ) {
-                    OutlinedButton(
-                        onClick = onRevokeClick,
-                        enabled = !isRevoking,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            contentColor = MaterialTheme.colorScheme.error
-                        ),
-                        modifier = Modifier.semantics {
-                            contentDescription = "Cerrar sesión ${session.shortId}"
-                        }
-                    ) {
-                        if (isRevoking) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(16.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.error
-                            )
-                        } else {
-                            Text("Cerrar sesión", fontWeight = FontWeight.SemiBold)
-                        }
+                    if (isRevoking) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            strokeWidth = 2.dp,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    } else {
+                        Text("Cerrar sesión", fontWeight = FontWeight.SemiBold)
                     }
                 }
             }

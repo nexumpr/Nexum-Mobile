@@ -30,6 +30,17 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.NotificationDto
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Bell
+import compose.icons.tablericons.BellOff
+import compose.icons.tablericons.Check
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -43,66 +54,51 @@ fun NotificationsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.TopStart)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "BANDEJA DE NOTIFICACIONES",
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 1.2.sp
-                    ),
-                    color = MaterialTheme.colorScheme.primary
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "BANDEJA DE NOTIFICACIONES",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = "Notificaciones",
+                        style = MaterialTheme.typography.headlineSmall,
+                        color = MaterialTheme.colorScheme.onBackground
+                    )
+                }
                 if (state.notifications.isNotEmpty()) {
                     TextButton(onClick = { onIntent(NotificationsIntent.MarkAllRead) }) {
-                        Text("Marcar leídas", style = MaterialTheme.typography.bodySmall)
+                        Text("Marcar leídas", style = MaterialTheme.typography.labelLarge)
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando notificaciones…")
             } else if (state.notifications.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = "No tienes notificaciones pendientes.",
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
+                NexumEmptyState(
+                    icon = TablerIcons.BellOff,
+                    title = "Todo al día",
+                    message = "No tienes notificaciones pendientes."
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    items(state.notifications) { notification ->
+                    items(state.notifications, key = { it.id }) { notification ->
                         NotificationCard(
                             notification = notification,
                             onMarkRead = { onIntent(NotificationsIntent.MarkRead(notification.id)) }
@@ -119,19 +115,16 @@ private fun NotificationCard(
     notification: NotificationDto,
     onMarkRead: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(16.dp),
-        color = if (notification.isRead) MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f) else MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.8f),
-        tonalElevation = 4.dp
-    ) {
+    NexumCard(accent = if (notification.isRead) null else MaterialTheme.colorScheme.primary) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            NexumIconBadge(
+                icon = if (notification.isRead) TablerIcons.BellOff else TablerIcons.Bell,
+                tint = if (notification.isRead) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = notification.title,
@@ -146,8 +139,8 @@ private fun NotificationCard(
                 )
             }
             if (!notification.isRead) {
-                TextButton(onClick = onMarkRead) {
-                    Text("Leída ✓", style = MaterialTheme.typography.labelSmall)
+                IconButton(onClick = onMarkRead) {
+                    Icon(TablerIcons.Check, contentDescription = "Marcar como leída", tint = MaterialTheme.colorScheme.primary)
                 }
             }
         }

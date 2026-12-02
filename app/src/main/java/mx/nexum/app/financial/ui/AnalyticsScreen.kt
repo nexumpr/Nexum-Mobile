@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.CategoryAnalyticDto
 import mx.nexum.app.financial.data.dto.RecommendationDto
+import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -61,21 +62,6 @@ fun AnalyticsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -84,13 +70,17 @@ fun AnalyticsScreen(
         ) {
             Text(
                 text = "ANALÍTICA E IA FINANCIERA",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Analítica",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -123,9 +113,7 @@ fun AnalyticsScreen(
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Calculando analítica…")
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -167,7 +155,7 @@ fun AnalyticsScreen(
                     item {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "🤖 Recomendaciones Financieras IA",
+                            text = "Recomendaciones Financieras IA",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -223,12 +211,12 @@ private fun CategoryBarChartCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "📊 Gráfica de Barras Comparativa",
+                    text = "Gráfica de Barras Comparativa",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.secondary
                 )
                 TextButton(onClick = onExpand) {
-                    Text(text = "🔍 Ampliar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(text = "Ampliar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -330,7 +318,7 @@ private fun ExpandedBarChartDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "📊 Gráfica de Gastos Ampliada ($period)",
+                text = "Gráfica de Gastos Ampliada ($period)",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -489,7 +477,7 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
     SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "💡 ${recommendation.title}",
+                text = "${recommendation.title}",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -521,7 +509,7 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
             }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "⚡ ${recommendation.disclaimer}",
+                text = "${recommendation.disclaimer}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

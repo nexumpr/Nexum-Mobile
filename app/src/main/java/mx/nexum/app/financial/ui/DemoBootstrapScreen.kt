@@ -19,7 +19,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumPrimaryButton
 
 private data class DemoSampleItem(val title: String, val detail: String)
 
@@ -42,10 +43,7 @@ fun DemoBootstrapScreen(
     ) {
         Text(
             text = "MODO DEMOSTRACIÓN",
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 1.5.sp
-            ),
+            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = MaterialTheme.colorScheme.primary
         )
         Spacer(modifier = Modifier.height(8.dp))
@@ -60,10 +58,7 @@ fun DemoBootstrapScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             items(demoSampleItems) { item ->
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
+                NexumCard {
                     Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                         Text(text = item.title, style = MaterialTheme.typography.titleMedium)
                         Spacer(modifier = Modifier.height(4.dp))
@@ -77,8 +72,6 @@ fun DemoBootstrapScreen(
             }
         }
         Spacer(modifier = Modifier.height(16.dp))
-        Button(onClick = onExit, modifier = Modifier.fillMaxWidth()) {
-            Text("Salir de la demo")
-        }
+        NexumPrimaryButton(text = "Salir de la demo", onClick = onExit)
     }
 }

@@ -32,6 +32,16 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.PrivacyNoticeDto
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ShieldCheck
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.NexumNotice
+import mx.nexum.app.core.ui.NexumPrimaryButton
+import mx.nexum.app.core.ui.NexumSecondaryButton
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -47,107 +57,72 @@ fun PrivacyNoticeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.BottomEnd)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "AVISO DE PRIVACIDAD",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "Tu privacidad",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
 
             if (state.isLoading && state.notice == null) {
-                Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando aviso…")
             } else {
                 val notice = state.notice ?: PrivacyNoticeDto("v1.0", "Aviso de Privacidad y Términos", "Tus datos financieros están protegidos bajo estrictos estándares de encriptación y cumplimiento normativo.", "2026-11-01")
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    tonalElevation = 8.dp
-                ) {
+                NexumCard {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Text(
-                            text = notice.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            NexumIconBadge(icon = TablerIcons.ShieldCheck, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = notice.title,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         Text(
                             text = "Versión: ${notice.version} • Publicado: ${notice.publishedAt.take(10)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
                             text = notice.body,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // External Web Link Button for Official Terms & Privacy
-                        OutlinedButton(
+                        NexumSecondaryButton(
+                            text = "Consultar Términos y Condiciones en la Web",
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nexumpr.github.io/nexum-privacidad/"))
                                 try {
                                     context.startActivity(intent)
                                 } catch (_: Exception) {}
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("🌐 Consultar Términos y Condiciones en la Web ↗", fontWeight = FontWeight.SemiBold)
-                        }
-
+                            }
+                        )
+                        state.errorMessage?.let { NexumNotice(text = it, color = MaterialTheme.colorScheme.error) }
                         state.successMessage?.let { success ->
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(text = success, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                            NexumNotice(text = success, color = MaterialTheme.colorScheme.tertiary)
                         }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Button(
+                        NexumPrimaryButton(
+                            text = "Aceptar Términos de Privacidad",
                             onClick = { onIntent(PrivacyNoticeIntent.AcceptConsent(notice.version)) },
                             enabled = !state.isLoading,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Text("Aceptar Términos de Privacidad", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
-                        }
+                            loading = state.isLoading
+                        )
                     }
                 }
             }

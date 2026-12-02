@@ -41,6 +41,23 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.ReminderDto
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.text.style.TextOverflow
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Bell
+import compose.icons.tablericons.BellOff
+import compose.icons.tablericons.Plus
+import compose.icons.tablericons.Trash
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.NexumPill
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -51,85 +68,53 @@ fun RemindersScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var titleInput by remember { mutableStateOf("") }
-    var dueAtInput by remember { mutableStateOf("2026-12-01T18:00:00Z") }
-
+    var dueDateInput by remember { mutableStateOf(java.time.LocalDate.now().plusDays(1).toString()) }
+    val dateValid = remember(dueDateInput) {
+        runCatching { java.time.LocalDate.parse(dueDateInput.trim()) }.isSuccess
+    }
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.BottomStart)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Text(
                 text = "RECORDATORIOS FINANCIEROS",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(16.dp))
-
+            Text(
+                text = "Recordatorios",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(12.dp))
             state.errorMessage?.let { err ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Text(
-                        text = "Error: $err",
-                        color = MaterialTheme.colorScheme.onErrorContainer,
-                        modifier = Modifier.padding(12.dp),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                }
+                NexumErrorState(
+                    message = err,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    onRetry = { onIntent(RemindersIntent.LoadReminders) }
+                )
             }
-
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando recordatorios…")
             } else if (state.reminders.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = "No tienes recordatorios configurados.",
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Toca el botón + para agregar un nuevo recordatorio.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                        )
-                    }
-                }
+                NexumEmptyState(
+                    icon = TablerIcons.Bell,
+                    title = "Sin recordatorios",
+                    message = "No tienes recordatorios configurados. Toca el botón + para agregar uno nuevo."
+                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
-                    items(state.reminders) { reminder ->
+                    items(state.reminders, key = { it.id }) { reminder ->
                         ReminderCard(
                             reminder = reminder,
                             onDelete = { onIntent(RemindersIntent.DeleteReminder(reminder.id)) }
@@ -138,7 +123,6 @@ fun RemindersScreen(
                 }
             }
         }
-
         FloatingActionButton(
             onClick = { showAddDialog = true },
             shape = CircleShape,
@@ -148,15 +132,17 @@ fun RemindersScreen(
                 .align(Alignment.BottomEnd)
                 .padding(24.dp)
         ) {
-            Icon(Icons.Default.Add, contentDescription = "Nuevo Recordatorio")
+            Icon(TablerIcons.Plus, contentDescription = "Nuevo Recordatorio")
         }
-
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
                 title = { Text("Nuevo Recordatorio", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
                         OutlinedTextField(
                             value = titleInput,
                             onValueChange = { titleInput = it },
@@ -165,20 +151,21 @@ fun RemindersScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
-                            value = dueAtInput,
-                            onValueChange = { dueAtInput = it },
-                            label = { Text("Fecha y Hora ISO (YYYY-MM-DDTHH:MM:SSZ)") },
+                            value = dueDateInput,
+                            onValueChange = { dueDateInput = it },
+                            label = { Text("Fecha (AAAA-MM-DD)") },
                             singleLine = true,
+                            isError = !dateValid,
+                            supportingText = { if (!dateValid) Text("Usa el formato AAAA-MM-DD") },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
                 },
                 confirmButton = {
                     Button(
+                        enabled = titleInput.isNotBlank() && dateValid && !state.isLoading,
                         onClick = {
-                            if (titleInput.isNotBlank() && dueAtInput.isNotBlank()) {
-                                onIntent(RemindersIntent.CreateReminder(titleInput.trim(), dueAtInput.trim()))
-                            }
+                            onIntent(RemindersIntent.CreateReminder(titleInput.trim(), dueDateInput.trim() + "T12:00:00Z"))
                             showAddDialog = false
                             titleInput = ""
                         }
@@ -201,34 +188,39 @@ private fun ReminderCard(
     reminder: ReminderDto,
     onDelete: () -> Unit
 ) {
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        tonalElevation = 4.dp
-    ) {
+    NexumCard {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            NexumIconBadge(
+                icon = if (reminder.active) TablerIcons.Bell else TablerIcons.BellOff,
+                tint = MaterialTheme.colorScheme.primary
+            )
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = reminder.title,
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                    color = MaterialTheme.colorScheme.onSurface
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
                 )
                 Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "Vence: ${reminder.dueAt.take(10)} • ${if (reminder.active) "Activo ✓" else "Inactivo"}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Vence: ${reminder.dueAt.take(10)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    NexumPill(
+                        text = if (reminder.active) "Activo" else "Inactivo",
+                        color = if (reminder.active) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            TextButton(onClick = onDelete) {
-                Text(text = "×", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.headlineMedium)
+            IconButton(onClick = onDelete) {
+                Icon(TablerIcons.Trash, contentDescription = "Eliminar recordatorio ${reminder.title}", tint = MaterialTheme.colorScheme.error)
             }
         }
     }

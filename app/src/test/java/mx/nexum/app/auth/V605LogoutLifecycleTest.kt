@@ -269,7 +269,7 @@ class V605LogoutLifecycleTest {
         assertTrue(shell.contains("demoModeGate.deactivate()"))
         assertTrue(exitBody.contains("activeDemoSession.exit("))
         assertTrue(exitBody.contains("onExitDemo(exitTarget)"))
-        assertTrue(demoScreen.contains("Text(\"Salir de la demo\")"))
+        assertTrue(demoScreen.contains("text = \"Salir de la demo\""))
         assertFalse(exitBody.contains("logout"))
         assertFalse(exitBody.contains("purgeLocalState"))
         assertFalse(exitBody.contains("tokenStorage.clear"))

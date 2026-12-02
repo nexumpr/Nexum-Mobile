@@ -72,16 +72,13 @@ class U439UiRefinementContractTest {
     @Test
     fun ajustesDeSesionesNoRecortanTextoVerticalmente() {
         val settings = ui("SettingsScreen.kt")
-        val sessionsButton = settings
-            .substringAfter("SettingsIntent.NavigateToActiveSessions")
-            .substringBefore("OutlinedButton")
+        val row = settings.substringAfter("private fun SettingsRow")
 
-        assertTrue(settings.contains("📱 Dispositivos y Sesiones Activas"))
-        assertTrue(sessionsButton.contains("defaultMinSize(minHeight = 52.dp)"))
-        assertTrue(sessionsButton.contains("Modifier.padding(vertical = 12.dp)"))
-        assertTrue(sessionsButton.contains("textAlign = TextAlign.Start"))
-        assertTrue(sessionsButton.contains("maxLines = 2"))
-        assertFalse(sessionsButton.contains("height(48.dp)"))
+        assertTrue(settings.contains("Dispositivos y Sesiones Activas"))
+        assertTrue(settings.contains("SettingsIntent.NavigateToActiveSessions"))
+        assertTrue(row.contains("defaultMinSize(minHeight = 56.dp)"))
+        assertTrue(row.contains("maxLines = 2"))
+        assertFalse(row.contains("height(48.dp)"))
     }
 
     @Test

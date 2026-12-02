@@ -80,7 +80,7 @@ class U438UiRedesignContractTest {
     fun recurrentesReservaEspacioYRepartePesosSinPartirPalabras() {
         val recurring = ui("RecurringPaymentsScreen.kt")
 
-        assertTrue(recurring.contains("padding(top = 80.dp"))
+        assertTrue(recurring.contains("padding(end = 56.dp)"))
         assertTrue(recurring.contains("Modifier.weight(0.68f)"))
         assertTrue(recurring.contains("Modifier.weight(0.32f)"))
         assertTrue(recurring.contains("TextOverflow.Ellipsis"))

@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import mx.nexum.app.core.ui.NexumAuthLayout
+import mx.nexum.app.core.ui.NexumPasswordToggle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -35,27 +37,11 @@ fun ForgotPasswordScreen(
     onIntent: (ForgotPasswordIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    NexumAuthLayout(
+        title = "Recuperar contraseña",
+        subtitle = "Ingresa tu correo electrónico registrado y te enviaremos las instrucciones para restablecer tu contraseña.",
         modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
     ) {
-        Text(
-            text = "Recuperar contraseña",
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Ingresa tu correo electrónico registrado y te enviaremos las instrucciones para restablecer tu contraseña.",
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = state.email,
@@ -68,7 +54,6 @@ fun ForgotPasswordScreen(
             enabled = !state.isLoading && state.cooldownSeconds == 0,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(20.dp))
 
         Button(
             onClick = { onIntent(ForgotPasswordIntent.Submit) },
@@ -91,7 +76,6 @@ fun ForgotPasswordScreen(
         }
 
         if (state.isSubmitted) {
-            Spacer(modifier = Modifier.height(24.dp))
             Card(
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -105,13 +89,11 @@ fun ForgotPasswordScreen(
                             ?: "Si la dirección puede recibir correos, revisa tu bandeja de entrada",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "El código de recuperación tiene una vigencia de 30 minutos.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
                     OutlinedButton(
                         onClick = { onIntent(ForgotPasswordIntent.NavigateToResetPassword) },
                         modifier = Modifier.fillMaxWidth()
@@ -121,8 +103,6 @@ fun ForgotPasswordScreen(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
         TextButton(onClick = { onIntent(ForgotPasswordIntent.NavigateToLogin) }) {
             Text("Volver a Iniciar Sesión")
         }

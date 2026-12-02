@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import mx.nexum.app.core.ui.NexumAuthLayout
+import mx.nexum.app.core.ui.NexumPasswordToggle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -37,33 +39,17 @@ fun ResetPasswordScreen(
     onIntent: (ResetPasswordIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    val instructions = if (state.userEmail != null) {
+        "Ingresa el código enviado a ${state.userEmail} y define tu nueva contraseña."
+    } else {
+        "Ingresa el código que recibiste por correo y define tu nueva contraseña."
+    }
+
+    NexumAuthLayout(
+        title = "Restablecer contraseña",
+        subtitle = instructions,
         modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
     ) {
-        Text(
-            text = "Restablecer contraseña",
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        val instructions = if (state.userEmail != null) {
-            "Ingresa el código enviado a ${state.userEmail} y define tu nueva contraseña."
-        } else {
-            "Ingresa el código que recibiste por correo y define tu nueva contraseña."
-        }
-
-        Text(
-            text = instructions,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = state.token,
@@ -75,7 +61,6 @@ fun ResetPasswordScreen(
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(12.dp))
 
         if (state.isTokenExpiredOrInvalid) {
             Card(
@@ -90,7 +75,6 @@ fun ResetPasswordScreen(
                         text = state.tokenError ?: "El código de recuperación es inválido o ha expirado.",
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = { onIntent(ResetPasswordIntent.NavigateToForgotPassword) },
                         modifier = Modifier.fillMaxWidth()
@@ -99,7 +83,6 @@ fun ResetPasswordScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
 
         OutlinedTextField(
@@ -114,16 +97,11 @@ fun ResetPasswordScreen(
             } else {
                 PasswordVisualTransformation()
             },
-            trailingIcon = {
-                TextButton(onClick = { onIntent(ResetPasswordIntent.TogglePasswordVisibility) }) {
-                    Text(if (state.isPasswordVisible) "Ocultar" else "Mostrar")
-                }
-            },
+            trailingIcon = { NexumPasswordToggle(visible = state.isPasswordVisible, onToggle = { onIntent(ResetPasswordIntent.TogglePasswordVisibility) }) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
             value = state.confirmPassword,
@@ -141,7 +119,6 @@ fun ResetPasswordScreen(
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(24.dp))
 
         Button(
             onClick = { onIntent(ResetPasswordIntent.Submit) },
@@ -160,8 +137,6 @@ fun ResetPasswordScreen(
                 Text("Restablecer contraseña")
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
         TextButton(onClick = { onIntent(ResetPasswordIntent.NavigateToForgotPassword) }) {
             Text("¿No tienes código o venció? Solicitar nuevo")
         }

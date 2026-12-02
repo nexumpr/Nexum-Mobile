@@ -12,6 +12,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import mx.nexum.app.core.ui.NexumAuthLayout
+import mx.nexum.app.core.ui.NexumPasswordToggle
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -34,27 +36,11 @@ fun ChangePasswordScreen(
     onIntent: (ChangePasswordIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    NexumAuthLayout(
+        title = "Cambiar contraseña",
+        subtitle = "Ingresa tu contraseña actual y define tu nueva clave de acceso de al menos 12 caracteres.",
         modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
     ) {
-        Text(
-            text = "Cambiar contraseña",
-            style = MaterialTheme.typography.headlineSmall
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Text(
-            text = "Ingresa tu contraseña actual y define tu nueva clave de acceso de al menos 12 caracteres.",
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = state.currentPassword,
@@ -68,16 +54,11 @@ fun ChangePasswordScreen(
             } else {
                 PasswordVisualTransformation()
             },
-            trailingIcon = {
-                TextButton(onClick = { onIntent(ChangePasswordIntent.ToggleCurrentPasswordVisibility) }) {
-                    Text(if (state.isCurrentPasswordVisible) "Ocultar" else "Mostrar")
-                }
-            },
+            trailingIcon = { NexumPasswordToggle(visible = state.isCurrentPasswordVisible, onToggle = { onIntent(ChangePasswordIntent.ToggleCurrentPasswordVisibility) }) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
             value = state.newPassword,
@@ -91,16 +72,11 @@ fun ChangePasswordScreen(
             } else {
                 PasswordVisualTransformation()
             },
-            trailingIcon = {
-                TextButton(onClick = { onIntent(ChangePasswordIntent.ToggleNewPasswordVisibility) }) {
-                    Text(if (state.isNewPasswordVisible) "Ocultar" else "Mostrar")
-                }
-            },
+            trailingIcon = { NexumPasswordToggle(visible = state.isNewPasswordVisible, onToggle = { onIntent(ChangePasswordIntent.ToggleNewPasswordVisibility) }) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(12.dp))
 
         OutlinedTextField(
             value = state.confirmNewPassword,
@@ -114,16 +90,11 @@ fun ChangePasswordScreen(
             } else {
                 PasswordVisualTransformation()
             },
-            trailingIcon = {
-                TextButton(onClick = { onIntent(ChangePasswordIntent.ToggleConfirmNewPasswordVisibility) }) {
-                    Text(if (state.isConfirmNewPasswordVisible) "Ocultar" else "Mostrar")
-                }
-            },
+            trailingIcon = { NexumPasswordToggle(visible = state.isConfirmNewPasswordVisible, onToggle = { onIntent(ChangePasswordIntent.ToggleConfirmNewPasswordVisibility) }) },
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
             enabled = !state.isLoading,
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(24.dp))
 
         Button(
             onClick = { onIntent(ChangePasswordIntent.Submit) },
@@ -142,8 +113,6 @@ fun ChangePasswordScreen(
                 Text("Actualizar contraseña")
             }
         }
-
-        Spacer(modifier = Modifier.height(16.dp))
         TextButton(onClick = { onIntent(ChangePasswordIntent.NavigateBack) }) {
             Text("Cancelar y volver")
         }

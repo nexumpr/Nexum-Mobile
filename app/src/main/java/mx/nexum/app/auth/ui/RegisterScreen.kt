@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -79,14 +80,20 @@ fun RegisterScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 24.dp),
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Top
         ) {
             Text(
                 text = "Crear Cuenta",
-                style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
+                style = MaterialTheme.typography.headlineMedium,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "Configura tu cuenta y tus finanzas en unos pasos.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(modifier = Modifier.height(20.dp))
 
@@ -111,8 +118,9 @@ fun RegisterScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
-                tonalElevation = 8.dp
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = 2.dp
             ) {
                 Column(
                     modifier = Modifier
@@ -165,12 +173,10 @@ fun RegisterScreen(
                         },
                         visualTransformation = passwordTransformation(state.isPasswordVisible),
                         trailingIcon = {
-                            TextButton(onClick = { onIntent(RegisterIntent.TogglePasswordVisibility) }) {
-                                Text(
-                                    text = if (state.isPasswordVisible) "Ocultar" else "Mostrar",
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            mx.nexum.app.core.ui.NexumPasswordToggle(
+                                visible = state.isPasswordVisible,
+                                onToggle = { onIntent(RegisterIntent.TogglePasswordVisibility) }
+                            )
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         enabled = !state.isLoading,
