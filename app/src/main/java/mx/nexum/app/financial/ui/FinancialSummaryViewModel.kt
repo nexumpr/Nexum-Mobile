@@ -7,12 +7,14 @@ import mx.nexum.app.core.mvi.UiIntent
 import mx.nexum.app.core.mvi.UiState
 import mx.nexum.app.financial.data.FinancialRepository
 import mx.nexum.app.financial.data.dto.FinancialSummaryResponse
+import mx.nexum.app.financial.data.dto.MovementOleada2Dto
 import mx.nexum.app.financial.domain.streak.GetUserStreakUseCase
 import mx.nexum.app.financial.domain.streak.PiggyStage
 import mx.nexum.app.financial.domain.streak.UserStreak
 
 data class FinancialSummaryUiState(
     val summary: FinancialSummaryResponse? = null,
+    val recentMovements: List<MovementOleada2Dto> = emptyList(),
     val streak: UserStreak? = null,
     val isLoading: Boolean = false,
     val streakLoading: Boolean = false,
@@ -33,15 +35,23 @@ sealed interface FinancialSummaryEffect : UiEffect {
 @Suppress("unused")
 class FinancialSummaryViewModel(
     private val loadSummaryData: suspend () -> AuthResult<FinancialSummaryResponse>,
-    private val getUserStreakUseCase: GetUserStreakUseCase? = null
+    private val getUserStreakUseCase: GetUserStreakUseCase? = null,
+    private val loadRecentMovementsData: (suspend () -> AuthResult<List<MovementOleada2Dto>>)? = null
 ) : MviViewModel<FinancialSummaryUiState, FinancialSummaryIntent, FinancialSummaryEffect>(FinancialSummaryUiState()) {
 
-    constructor(repository: FinancialRepository) : this(repository::getFinancialSummary)
+    constructor(repository: FinancialRepository) : this(
+        loadSummaryData = repository::getFinancialSummary,
+        loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) }
+    )
 
     constructor(
         repository: FinancialRepository,
         getUserStreakUseCase: GetUserStreakUseCase
-    ) : this(repository::getFinancialSummary, getUserStreakUseCase)
+    ) : this(
+        loadSummaryData = repository::getFinancialSummary,
+        getUserStreakUseCase = getUserStreakUseCase,
+        loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) }
+    )
 
     init {
         onIntent(FinancialSummaryIntent.LoadSummary)
@@ -73,6 +83,15 @@ class FinancialSummaryViewModel(
                 }
                 is AuthResult.Failure -> {
                     setState { copy(isLoading = false, errorMessage = result.error.message) }
+                }
+            }
+
+            loadRecentMovementsData?.let { fetchMovements ->
+                when (val movementsResult = fetchMovements()) {
+                    is AuthResult.Success -> {
+                        setState { copy(recentMovements = movementsResult.data) }
+                    }
+                    else -> {}
                 }
             }
         }

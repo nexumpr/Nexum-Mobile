@@ -1,6 +1,7 @@
 package mx.nexum.app.financial.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,17 +14,22 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -50,11 +56,23 @@ import mx.nexum.app.ui.theme.NexumTheme
 fun BudgetsScreen(
     state: BudgetsUiState,
     onIntent: (BudgetsIntent) -> Unit,
+    onCreateMovement: (categoryId: String, description: String, amount: String) -> Unit = { _, _, _ -> },
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
-    var categoryInput by remember { mutableStateOf("") }
+    var customCategoryInput by remember { mutableStateOf("") }
+    var selectedChipCategory by remember { mutableStateOf("comida") }
     var limitInput by remember { mutableStateOf("") }
+
+    var addingExpenseBudgetCategory by remember { mutableStateOf<String?>(null) }
+    var expenseConcept by remember { mutableStateOf("") }
+    var expenseAmount by remember { mutableStateOf("") }
+
+    var editingBudgetCategory by remember { mutableStateOf<String?>(null) }
+    var editLimitInput by remember { mutableStateOf("") }
+
+    val periods = listOf("2026-12", "2026-11", "2026-10")
+    val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
 
     Box(
         modifier = modifier
@@ -90,13 +108,33 @@ fun BudgetsScreen(
                 ),
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = "Periodo: ${state.period}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+
+            // Period Selector Chips
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                periods.forEach { period ->
+                    val isSelected = state.period == period
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = { onIntent(BudgetsIntent.PeriodChanged(period)) },
+                        label = {
+                            Text(
+                                text = if (period == "2026-12") "$period (Actual)" else period,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal)
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             state.errorMessage?.let { err ->
                 Surface(
@@ -121,7 +159,7 @@ fun BudgetsScreen(
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
-                            text = "No tienes presupuestos configurados para este periodo.",
+                            text = "No tienes presupuestos configurados para ${state.period}.",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -136,10 +174,18 @@ fun BudgetsScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
                     items(state.budgetUsageItems) { usage ->
-                        BudgetUsageCard(usage = usage)
+                        BudgetUsageCard(
+                            usage = usage,
+                            onAddExpense = { addingExpenseBudgetCategory = usage.categoryId },
+                            onEditBudget = {
+                                editingBudgetCategory = usage.categoryId
+                                editLimitInput = usage.limitAmount
+                            },
+                            onDeleteBudget = { onIntent(BudgetsIntent.DeleteBudget(usage.categoryId)) }
+                        )
                     }
                 }
             }
@@ -161,20 +207,55 @@ fun BudgetsScreen(
         if (showAddDialog) {
             AlertDialog(
                 onDismissRequest = { showAddDialog = false },
-                title = { Text("Configurar Presupuesto", fontWeight = FontWeight.Bold) },
+                title = { Text("Configurar Presupuesto (${state.period})", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Text(
+                            text = "1. Selecciona la Categoría del Catálogo:",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            canonicalCategories.forEach { cat ->
+                                val isSelected = customCategoryInput.isBlank() && selectedChipCategory == cat
+                                FilterChip(
+                                    selected = isSelected,
+                                    onClick = {
+                                        selectedChipCategory = cat
+                                        customCategoryInput = ""
+                                    },
+                                    label = {
+                                        Text(
+                                            text = CategoryLabelFormatter.format(cat),
+                                            style = MaterialTheme.typography.labelSmall
+                                        )
+                                    }
+                                )
+                            }
+                        }
+
+                        Text(
+                            text = "2. O asigna un Nombre Personalizado:",
+                            style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.secondary
+                        )
                         OutlinedTextField(
-                            value = categoryInput,
-                            onValueChange = { categoryInput = it },
-                            label = { Text("Categoría (ej. comida, otros)") },
+                            value = customCategoryInput,
+                            onValueChange = { customCategoryInput = it },
+                            label = { Text("Nombre / Alias (ej. PC de Miku, Gym)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+
                         OutlinedTextField(
                             value = limitInput,
                             onValueChange = { limitInput = it },
-                            label = { Text("Monto Límite (ej. 1000.00)") },
+                            label = { Text("Monto Límite MXN (ej. 1000.00)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -185,15 +266,16 @@ fun BudgetsScreen(
                         onClick = {
                             val limitVal = limitInput.replace("$", "").trim().toDoubleOrNull() ?: 0.0
                             val formattedLimit = String.format(java.util.Locale.US, "%.2f", limitVal)
-                            if (categoryInput.isNotBlank() && limitVal > 0.0) {
-                                onIntent(BudgetsIntent.SaveBudget(categoryInput.trim().lowercase(), formattedLimit))
+                            val finalCat = customCategoryInput.trim().ifBlank { selectedChipCategory.trim().lowercase() }
+                            if (finalCat.isNotBlank() && limitVal > 0.0) {
+                                onIntent(BudgetsIntent.SaveBudget(finalCat, formattedLimit))
                             }
                             showAddDialog = false
-                            categoryInput = ""
+                            customCategoryInput = ""
                             limitInput = ""
                         }
                     ) {
-                        Text("Guardar en Servidor")
+                        Text("Guardar Presupuesto")
                     }
                 },
                 dismissButton = {
@@ -203,17 +285,106 @@ fun BudgetsScreen(
                 }
             )
         }
+
+        // Edit Budget Dialog
+        editingBudgetCategory?.let { editCat ->
+            AlertDialog(
+                onDismissRequest = { editingBudgetCategory = null },
+                title = { Text("Editar Presupuesto: ${CategoryLabelFormatter.format(editCat)}", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = editLimitInput,
+                            onValueChange = { editLimitInput = it },
+                            label = { Text("Nuevo Monto Límite MXN (ej. 1500.00)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            val lim = editLimitInput.replace("$", "").trim().toDoubleOrNull() ?: 0.0
+                            val formatted = String.format(java.util.Locale.US, "%.2f", lim)
+                            if (lim > 0.0) {
+                                onIntent(BudgetsIntent.SaveBudget(editCat, formatted))
+                            }
+                            editingBudgetCategory = null
+                            editLimitInput = ""
+                        }
+                    ) {
+                        Text("Guardar Cambios")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { editingBudgetCategory = null }) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
+
+        // Direct Expense Addition Dialog for a Specific Budget
+        addingExpenseBudgetCategory?.let { targetCat ->
+            AlertDialog(
+                onDismissRequest = { addingExpenseBudgetCategory = null },
+                title = { Text("Añadir Gasto a: ${CategoryLabelFormatter.format(targetCat)}", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        OutlinedTextField(
+                            value = expenseConcept,
+                            onValueChange = { expenseConcept = it },
+                            label = { Text("Concepto o Descripción (ej. Piezas de PC)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(
+                            value = expenseAmount,
+                            onValueChange = { expenseAmount = it },
+                            label = { Text("Monto (ej. 250.00)") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        onClick = {
+                            if (expenseConcept.isNotBlank() && expenseAmount.isNotBlank()) {
+                                onCreateMovement(targetCat, expenseConcept.trim(), expenseAmount.trim())
+                            }
+                            addingExpenseBudgetCategory = null
+                            expenseConcept = ""
+                            expenseAmount = ""
+                        }
+                    ) {
+                        Text("Registrar Gasto")
+                    }
+                },
+                dismissButton = {
+                    TextButton(onClick = { addingExpenseBudgetCategory = null }) {
+                        Text("Cancelar")
+                    }
+                }
+            )
+        }
     }
 }
 
 @Composable
-private fun BudgetUsageCard(usage: BudgetUsageDto) {
+private fun BudgetUsageCard(
+    usage: BudgetUsageDto,
+    onAddExpense: () -> Unit,
+    onEditBudget: () -> Unit,
+    onDeleteBudget: () -> Unit
+) {
     val used = usage.usedAmount.toDoubleOrNull() ?: 0.0
     val limit = usage.limitAmount.toDoubleOrNull() ?: 1.0
     val isExceeded = used > limit
     val rawProgress = if (limit > 0) (used / limit).toFloat() else 0f
     val progress = rawProgress.coerceIn(0f, 1f)
-    val displayPercent = (rawProgress * 100).toInt()
+    val displayPercent = String.format(java.util.Locale.US, "%.1f", rawProgress * 100)
 
     SkeuomorphicCard(accentColor = if (isExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary) {
         Column(
@@ -238,49 +409,83 @@ private fun BudgetUsageCard(usage: BudgetUsageDto) {
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = CategoryLabelFormatter.format(usage.categoryId),
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "$displayPercent%",
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = if (isExceeded || progress >= 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = CategoryLabelFormatter.format(usage.categoryId).uppercase(),
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Consumo: $${usage.usedAmount} de $${usage.limitAmount}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = if (isExceeded || progress >= 0.9f) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Text(
+                        text = "$displayPercent%",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        color = if (isExceeded || progress >= 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(8.dp))
+
+            Spacer(modifier = Modifier.height(10.dp))
             LinearProgressIndicator(
                 progress = { progress },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(RoundedCornerShape(4.dp)),
+                    .height(10.dp)
+                    .clip(RoundedCornerShape(5.dp)),
                 color = if (isExceeded || progress >= 0.9f) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                 trackColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.2f)
             )
-            Spacer(modifier = Modifier.height(8.dp))
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Action Buttons Row (Clear & Prominent)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = "Usado: $${usage.usedAmount}",
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = if (isExceeded) FontWeight.Bold else FontWeight.Normal),
-                    color = if (isExceeded) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                Text(
-                    text = "Límite: $${usage.limitAmount}",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Button(
+                    onClick = onAddExpense,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("➕ Gasto", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = onEditBudget,
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("✏️ Editar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+
+                OutlinedButton(
+                    onClick = onDeleteBudget,
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Text("🗑️ Borrar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
             }
         }
     }

@@ -170,12 +170,12 @@ private fun PiggyStageArtwork(
 
 @DrawableRes
 private fun PiggyStage.iconRes(): Int = when (this) {
-    PiggyStage.SLEEPING -> R.drawable.piggy_sleeping
-    PiggyStage.BABY -> R.drawable.piggy_baby
-    PiggyStage.SAVING -> R.drawable.piggy_saving
-    PiggyStage.BRONZE -> R.drawable.piggy_bronze
-    PiggyStage.GOLD -> R.drawable.piggy_gold
-    PiggyStage.DIAMOND -> R.drawable.piggy_diamond
+    PiggyStage.SLEEPING -> R.drawable.piggy_sleeping_custom
+    PiggyStage.BABY -> R.drawable.piggy_baby_custom
+    PiggyStage.SAVING -> R.drawable.piggy_saving_custom
+    PiggyStage.BRONZE -> R.drawable.piggy_bronze_custom
+    PiggyStage.GOLD -> R.drawable.piggy_gold_custom
+    PiggyStage.DIAMOND -> R.drawable.piggy_diamond_custom
 }
 
 private fun PiggyStage.accentColor(): Color = when (this) {

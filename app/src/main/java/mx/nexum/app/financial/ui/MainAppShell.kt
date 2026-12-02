@@ -290,6 +290,7 @@ fun MainAppShell(
     fun openVoiceOverlay() {
         registerViewModel.onIntent(RegisterMovementIntent.Reset)
         scope.launch {
+            budgetsViewModel.loadBudgets()
             when (val result = financialRepository.getCategories()) {
                 is AuthResult.Success -> registerViewModel.onIntent(
                     RegisterMovementIntent.CategoriesLoaded(result.data.filter { it.isActive })
@@ -306,6 +307,7 @@ fun MainAppShell(
     fun openManualMovement() {
         selectedTab = MainTab.Movements
         movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+        budgetsViewModel.loadBudgets()
         openManualMovementDialog = true
     }
 
@@ -323,6 +325,7 @@ fun MainAppShell(
     }
 
     LaunchedEffect(Unit) {
+        budgetsViewModel.loadBudgets()
         if (tokenStorage.current() == null) return@LaunchedEffect
         val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
@@ -573,19 +576,38 @@ fun MainAppShell(
                         onCreateAccount = { exitDemo(DemoExitTarget.REGISTER) },
                         onExitDemo = { exitDemo(DemoExitTarget.LOGIN) }
                     )
-                    MainTab.Movements -> MovementsScreen(
-                        state = movementsState,
-                        onIntent = movementsViewModel::onIntent,
-                        requestAddMovement = openManualMovementDialog,
-                        onAddMovementConsumed = { openManualMovementDialog = false }
-                    )
+                    MainTab.Movements -> {
+                        val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
+                            .filter { it.isNotBlank() }
+                            .distinct()
+                        MovementsScreen(
+                            state = movementsState,
+                            configuredBudgets = userBudgetCategories,
+                            onIntent = movementsViewModel::onIntent,
+                            requestAddMovement = openManualMovementDialog,
+                            onAddMovementConsumed = { openManualMovementDialog = false }
+                        )
+                    }
                     MainTab.Recurring -> RecurringPaymentsScreen(state = recurringState, onIntent = recurringViewModel::onIntent)
                     MainTab.Goals -> GoalsScreen(
                         state = goalsState,
                         onIntent = goalsViewModel::onIntent,
                         celebrationKey = piggyCelebrationKey
                     )
-                    MainTab.Budgets -> BudgetsScreen(state = budgetsState, onIntent = budgetsViewModel::onIntent)
+                    MainTab.Budgets -> BudgetsScreen(
+                        state = budgetsState,
+                        onIntent = budgetsViewModel::onIntent,
+                        onCreateMovement = { catId, desc, amt ->
+                            movementsViewModel.onIntent(
+                                MovementsListIntent.CreateMovement(
+                                    description = desc,
+                                    amount = amt,
+                                    categoryId = catId,
+                                    type = "expense"
+                                )
+                            )
+                        }
+                    )
                     MainTab.Analytics -> AnalyticsScreen(state = analyticsState, onIntent = analyticsViewModel::onIntent)
                     MainTab.Profile -> ProfileScreen(
                         state = profileState,
@@ -665,19 +687,25 @@ fun MainAppShell(
                                             }
                                         }
                                     )
-                                    "voice" -> VoiceAssistantDialog(
-                                        state = registerState,
-                                        onDismiss = { activeOverlay = null },
-                                        onParseVoice = { text, callback ->
-                                            scope.launch {
-                                                when (val res = financialRepository.parseVoice(text, "es-MX")) {
-                                                    is AuthResult.Success -> callback(res.data, null)
-                                                    is AuthResult.Failure -> callback(null, res.error.message)
+                                    "voice" -> {
+                                        val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
+                                            .filter { it.isNotBlank() }
+                                            .distinct()
+                                        VoiceAssistantDialog(
+                                            state = registerState,
+                                            onDismiss = { activeOverlay = null },
+                                            onParseVoice = { text, callback ->
+                                                scope.launch {
+                                                    when (val res = financialRepository.parseVoice(text, "es-MX")) {
+                                                        is AuthResult.Success -> callback(res.data, null)
+                                                        is AuthResult.Failure -> callback(null, res.error.message)
+                                                    }
                                                 }
-                                            }
-                                        },
-                                        onIntent = registerViewModel::onIntent
-                                    )
+                                            },
+                                            onIntent = registerViewModel::onIntent,
+                                            configuredBudgets = userBudgetCategories
+                                        )
+                                    }
                                 }
                             }
                             if (activeOverlay != "voice" && activeOverlay != "export") {

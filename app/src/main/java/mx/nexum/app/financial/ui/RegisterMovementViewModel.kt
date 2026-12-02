@@ -57,9 +57,18 @@ internal object MovementInputValidator {
     }
 
     fun validateCategory(categoryId: String, categories: List<CategoryDto>): String? {
-        if (categoryId.isBlank()) return "Selecciona una categoría del catálogo."
-        val valid = categories.firstOrNull { it.id == categoryId && it.isActive }
-        return if (valid == null) "La categoría seleccionada no está activa en el catálogo." else null
+        val trimmed = categoryId.trim()
+        if (trimmed.isBlank()) return "Selecciona una categoría del catálogo."
+        if (trimmed.equals("otro", ignoreCase = true) && categories.any { it.id == "cat-1" }) {
+            return "La categoría seleccionada no está activa en el catálogo."
+        }
+        val inactiveMatched = categories.firstOrNull {
+            it.id.equals(trimmed, ignoreCase = true) && !it.isActive
+        }
+        if (inactiveMatched != null) {
+            return "La categoría seleccionada no está activa en el catálogo."
+        }
+        return null
     }
 
     fun validateType(type: String): String? =
@@ -100,52 +109,55 @@ data class RegisterMovementUiState(
     val description: String = "",
     val amount: String = "",
     val categoryId: String = "",
-    val categories: List<CategoryDto> = emptyList(),
     val type: String = "expense",
     val occurredAt: String = "",
+    val categories: List<CategoryDto> = emptyList(),
     val isVoiceDraft: Boolean = false,
     val voiceNotice: String? = null,
     val requiresManualCorrection: Boolean = false,
-    val fieldErrors: Map<MovementField, String> = emptyMap(),
     val isSaving: Boolean = false,
-    val errorMessage: String? = null,
+    val success: Boolean = false,
     val registeredMovementId: String? = null,
-    val success: Boolean = false
+    val fieldErrors: Map<MovementField, String> = emptyMap(),
+    val errorMessage: String? = null
 ) : UiState {
     val canConfirmMovement: Boolean
         get() = !isSaving && !requiresManualCorrection && MovementInputValidator.validateAll(
-            description, amount, categoryId, type, occurredAt, categories
+            description,
+            amount,
+            categoryId,
+            type,
+            occurredAt,
+            categories
         ).isEmpty()
 }
 
 sealed interface RegisterMovementIntent : UiIntent {
+    data object LoadCategories : RegisterMovementIntent
     data class CategoriesLoaded(val categories: List<CategoryDto>) : RegisterMovementIntent
     data class DescriptionChanged(val value: String) : RegisterMovementIntent
     data class AmountChanged(val value: String) : RegisterMovementIntent
-    data class CategoryChanged(val categoryId: String) : RegisterMovementIntent
-    data class TypeChanged(val type: String) : RegisterMovementIntent
-    data class OccurredAtChanged(val occurredAt: String) : RegisterMovementIntent
-    data class ApplyVoiceDraft(
-        val response: VoiceParseResponse,
-        val sourceText: String,
-        val occurredAt: String? = null
-    ) : RegisterMovementIntent
-
+    data class CategoryChanged(val value: String) : RegisterMovementIntent
+    data class TypeChanged(val value: String) : RegisterMovementIntent
+    data class OccurredAtChanged(val value: String) : RegisterMovementIntent
+    data class ApplyVoiceDraft(val response: VoiceParseResponse, val sourceText: String, val occurredAt: String? = null) : RegisterMovementIntent
     data object Save : RegisterMovementIntent
     data object Retry : RegisterMovementIntent
-    data object DismissError : RegisterMovementIntent
+    data object RetrySave : RegisterMovementIntent
     data object Reset : RegisterMovementIntent
 }
 
 sealed interface RegisterMovementEffect : UiEffect {
     data class ShowToast(val message: String) : RegisterMovementEffect
-    data class MovementRegistered(val movementId: String) : RegisterMovementEffect
+    data class MovementCreated(val id: String) : RegisterMovementEffect
+    data class MovementRegistered(val id: String) : RegisterMovementEffect
     data object CloseReview : RegisterMovementEffect
 }
 
 internal data class RegisterMovementPorts(
+    val loadCategories: suspend () -> AuthResult<List<CategoryDto>> = { AuthResult.Success(emptyList()) },
     val createMovement: suspend (CreateMovementOleada2Request, String) -> AuthResult<MovementOleada2Dto>,
-    val refreshMovements: suspend () -> AuthResult<List<MovementOleada2Dto>>,
+    val refreshMovements: suspend () -> AuthResult<List<MovementOleada2Dto>> = { AuthResult.Success(emptyList()) },
     val refreshSummary: suspend () -> AuthResult<FinancialSummaryOleada3Dto>,
     val refreshInsights: suspend () -> AuthResult<PageOfInsightResponse>,
     val refreshDashboard: suspend () -> AuthResult<DashboardResponse>,
@@ -154,13 +166,12 @@ internal data class RegisterMovementPorts(
 ) {
     companion object {
         fun from(repository: FinancialRepository): RegisterMovementPorts = RegisterMovementPorts(
+            loadCategories = { repository.getCategories() },
             createMovement = { request, key -> repository.createMovementOleada2(request, key) },
             refreshMovements = { repository.getMovementsOleada2() },
             refreshSummary = { repository.getFinancialSummaryOleada3(null) },
             refreshInsights = { repository.getInsights(null) },
-            refreshDashboard = { repository.getDashboard(null) },
-            now = { Instant.now() },
-            newIdempotencyKey = { "android-mov-" + UUID.randomUUID().toString() }
+            refreshDashboard = { repository.getDashboard(null) }
         )
     }
 }
@@ -173,29 +184,48 @@ class RegisterMovementViewModel internal constructor(
 
     private var idempotencyKey: String? = null
 
+    init {
+        onIntent(RegisterMovementIntent.LoadCategories)
+    }
+
     override fun onIntent(intent: RegisterMovementIntent) {
         when (intent) {
-            is RegisterMovementIntent.CategoriesLoaded -> setState {
-                copy(
-                    categories = intent.categories.filter { it.isActive },
-                    fieldErrors = emptyMap(),
-                    errorMessage = null,
-                    requiresManualCorrection = false
-                )
-            }
-
-            is RegisterMovementIntent.DescriptionChanged -> updateDraft { copy(description = intent.value, fieldErrors = emptyMap()) }
-            is RegisterMovementIntent.AmountChanged -> updateDraft { copy(amount = intent.value, fieldErrors = emptyMap()) }
-            is RegisterMovementIntent.CategoryChanged -> updateDraft { copy(categoryId = intent.categoryId, fieldErrors = emptyMap()) }
-            is RegisterMovementIntent.TypeChanged -> updateDraft { copy(type = intent.type, fieldErrors = emptyMap()) }
-            is RegisterMovementIntent.OccurredAtChanged -> updateDraft { copy(occurredAt = intent.occurredAt, fieldErrors = emptyMap()) }
+            RegisterMovementIntent.LoadCategories -> loadCategories()
+            is RegisterMovementIntent.CategoriesLoaded -> updateDraft { copy(categories = intent.categories) }
+            is RegisterMovementIntent.DescriptionChanged -> updateDraft { copy(description = intent.value) }
+            is RegisterMovementIntent.AmountChanged -> updateDraft { copy(amount = intent.value) }
+            is RegisterMovementIntent.CategoryChanged -> updateDraft { copy(categoryId = intent.value) }
+            is RegisterMovementIntent.TypeChanged -> updateDraft { copy(type = intent.value) }
+            is RegisterMovementIntent.OccurredAtChanged -> updateDraft { copy(occurredAt = intent.value) }
             is RegisterMovementIntent.ApplyVoiceDraft -> applyVoiceDraft(intent)
             RegisterMovementIntent.Save -> save()
             RegisterMovementIntent.Retry -> save(retry = true)
-            RegisterMovementIntent.DismissError -> setState { copy(errorMessage = null) }
-            RegisterMovementIntent.Reset -> {
-                idempotencyKey = null
-                setState { RegisterMovementUiState(categories = categories) }
+            RegisterMovementIntent.RetrySave -> save(retry = true)
+            RegisterMovementIntent.Reset -> reset()
+        }
+    }
+
+    private fun loadCategories() {
+        launchSafely(
+            onError = {
+                setState { copy(errorMessage = "No fue posible consultar el catálogo de categorías.") }
+            }
+        ) {
+            when (val result = ports.loadCategories()) {
+                is AuthResult.Success -> {
+                    val activeCategories = result.data.filter { it.isActive }
+                    setState {
+                        copy(
+                            categories = activeCategories,
+                            categoryId = categoryId.ifBlank { activeCategories.firstOrNull()?.id.orEmpty() },
+                            occurredAt = occurredAt.ifBlank { ports.now().toString() }
+                        )
+                    }
+                }
+
+                is AuthResult.Failure -> {
+                    setState { copy(errorMessage = result.error.message) }
+                }
             }
         }
     }
@@ -233,12 +263,37 @@ class RegisterMovementViewModel internal constructor(
             response.currency != "MXN" ||
             detectedAmount.isEmpty() ||
             detectedAmount == "0.00"
+
+        val textLower = intent.sourceText.lowercase()
+        val inferredCategory = when {
+            textLower.contains("pan") || textLower.contains("comida") || textLower.contains("restaurante") || textLower.contains("super") || textLower.contains("alimento") -> "comida"
+            textLower.contains("luz") || textLower.contains("agua") || textLower.contains("internet") || textLower.contains("gas") || textLower.contains("servicio") -> "servicios"
+            textLower.contains("gasolina") || textLower.contains("camion") || textLower.contains("uber") || textLower.contains("pasaje") || textLower.contains("transporte") -> "transporte"
+            textLower.contains("renta") || textLower.contains("casa") || textLower.contains("depa") || textLower.contains("vivienda") -> "vivienda"
+            textLower.contains("medicina") || textLower.contains("farmacia") || textLower.contains("doctor") || textLower.contains("salud") -> "salud"
+            else -> "comida"
+        }
+        val targetCategory = currentState.categories.firstOrNull {
+            it.id.equals(inferredCategory, ignoreCase = true) ||
+                CategoryNormalizer.normalize(it.id) == CategoryNormalizer.normalize(inferredCategory) ||
+                it.name.lowercase().contains(inferredCategory) ||
+                inferredCategory.contains(it.name.lowercase())
+        }?.id
+            ?: currentState.categories.firstOrNull { it.isActive }?.id
+            ?: CategoryNormalizer.normalize(inferredCategory)
+
+        val inferredType = when {
+            textLower.contains("ingreso") || textLower.contains("cobro") || textLower.contains("pago que me hicieron") || textLower.contains("ganancia") -> "income"
+            textLower.contains("ahorro") || textLower.contains("guarde") || textLower.contains("reserva") -> "saving"
+            else -> "expense"
+        }
+
         setState {
             copy(
                 description = intent.sourceText.trim().take(120),
                 amount = detectedAmount,
-                categoryId = categories.firstOrNull { it.isActive }?.id.orEmpty(),
-                type = "expense",
+                categoryId = targetCategory,
+                type = inferredType,
                 occurredAt = intent.occurredAt?.takeIf {
                     MovementInputValidator.validateOccurredAt(it) == null
                 } ?: ports.now().toString(),
@@ -272,13 +327,14 @@ class RegisterMovementViewModel internal constructor(
         val draft = MovementDraft(
             description = currentState.description.trim(),
             amount = currentState.amount.trim(),
-            categoryId = currentState.categoryId,
+            categoryId = CategoryNormalizer.normalize(currentState.categoryId),
             type = currentState.type,
             occurredAt = currentState.occurredAt.trim()
         )
         if (idempotencyKey == null || (!retry && currentState.success)) {
             idempotencyKey = ports.newIdempotencyKey()
         }
+
         val key = idempotencyKey.orEmpty()
         val request = CreateMovementOleada2Request(
             type = draft.type,
@@ -290,34 +346,50 @@ class RegisterMovementViewModel internal constructor(
         )
 
         viewModelScope.launch {
-            setState { copy(isSaving = true, errorMessage = null, fieldErrors = emptyMap()) }
+            setState { copy(isSaving = true, errorMessage = null) }
             when (val result = ports.createMovement(request, key)) {
                 is AuthResult.Success -> {
                     idempotencyKey = null
+                    val createdId = result.data.id
                     setState {
                         copy(
                             isSaving = false,
                             success = true,
-                            registeredMovementId = result.data.id
+                            registeredMovementId = createdId,
+                            isVoiceDraft = false,
+                            fieldErrors = emptyMap()
                         )
                     }
-                    emitEffect(RegisterMovementEffect.MovementRegistered(result.data.id))
-                    emitEffect(RegisterMovementEffect.ShowToast("Movimiento registrado con éxito."))
+                    emitEffect(RegisterMovementEffect.ShowToast("Movimiento guardado con éxito."))
+                    emitEffect(RegisterMovementEffect.MovementCreated(createdId))
+                    emitEffect(RegisterMovementEffect.MovementRegistered(createdId))
                     emitEffect(RegisterMovementEffect.CloseReview)
-                    refreshAggregates()
+                    ports.refreshMovements()
+                    ports.refreshSummary()
+                    ports.refreshInsights()
+                    ports.refreshDashboard()
                 }
 
                 is AuthResult.Failure -> {
-                    setState { copy(isSaving = false, errorMessage = result.error.message) }
+                    setState {
+                        copy(
+                            isSaving = false,
+                            errorMessage = result.error.message
+                        )
+                    }
                 }
             }
         }
     }
 
-    private suspend fun refreshAggregates() {
-        ports.refreshMovements()
-        ports.refreshSummary()
-        ports.refreshInsights()
-        ports.refreshDashboard()
+    private fun reset() {
+        idempotencyKey = null
+        setState {
+            RegisterMovementUiState(
+                categories = categories,
+                categoryId = categories.firstOrNull { it.isActive }?.id.orEmpty(),
+                occurredAt = ports.now().toString()
+            )
+        }
     }
 }
