@@ -1541,3 +1541,5 @@ Consultar `specs/README.md`, escoger una unidad de arquitectura base y autorizar
 ## Paso 6 (2026-12-03) — pruebas reales desde Android (parcial)
 - Evidencia por operación: `specs/436-Matriz-Evidencia-V602/evidencia_paso6_android.md`. Commits locales `637b8df`, `45fe7a1` y posteriores; sin push.
 - Causa raíz de sesión no persistente: `RefreshRequest.deviceId` enviaba el id de sesión (401). Aviso de privacidad: DTO desalineado con contrato. Pendientes: E004–E007, E014, E016–E019, E021, E029–E031, E054–E055, E059–E060, E070, E072–E073, revisión visual claro/oscuro.
+
+- Paso 6 (cierre): ver specs/436-Matriz-Evidencia-V602/evidencia_paso6_android.md. Cuenta de prueba eliminada (E014) y confirmada en DynamoDB; demo verificado; veredicto NO APTO PARA PR por pendientes listados.

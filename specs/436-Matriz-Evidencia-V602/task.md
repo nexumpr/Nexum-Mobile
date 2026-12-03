@@ -45,3 +45,5 @@ deployment: none
 
 
 - Paso 6: evidencia parcial desde Android registrada en `evidencia_paso6_android.md`; operaciones PENDIENTE sin marcar como cumplidas.
+
+- Paso 6 cierre: evidencia final en evidencia_paso6_android.md (E005-E007, E014, E059-E063, E072/E073, E075 verificados; pendientes: E016-E019, E021, E054/E055).
