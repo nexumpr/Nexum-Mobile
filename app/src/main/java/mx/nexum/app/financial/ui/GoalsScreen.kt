@@ -1,6 +1,7 @@
 package mx.nexum.app.financial.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -142,7 +143,8 @@ fun GoalsScreen(
                             goal = goal,
                             onContribute = { goalId -> onIntent(GoalsIntent.OpenContributionDialog(goalId)) },
                             onEdit = { editingGoal = goal },
-                            onDelete = { deletingGoal = goal }
+                            onDelete = { deletingGoal = goal },
+                            onOpen = { onIntent(GoalsIntent.OpenGoalDetail(goal.id)) }
                         )
                     }
                 }
@@ -292,9 +294,9 @@ fun GoalsScreen(
                             state.historyError != null -> Text(state.historyError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             state.contributions.isEmpty() -> Text("Aún no tienes aportaciones registradas.", style = MaterialTheme.typography.bodySmall)
                             else -> state.contributions.forEach { c ->
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Row(modifier = Modifier.fillMaxWidth().clickable { onIntent(GoalsIntent.OpenContributionDetail(c.id)) }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Column(modifier = Modifier.weight(1f)) {
-                                        Text(formatMoney(c.amount.toDoubleOrNull() ?: 0.0), style = MaterialTheme.typography.titleSmall)
+                                        Text(c.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: c.amount, style = MaterialTheme.typography.titleSmall)
                                         Text(
                                             text = c.occurredAt.take(10) + " · " + if (c.status == "reversed") "Revertida" else "Aplicada",
                                             style = MaterialTheme.typography.bodySmall,
@@ -309,7 +311,59 @@ fun GoalsScreen(
                         }
                     }
                 },
-                confirmButton = { TextButton(onClick = { onIntent(GoalsIntent.CloseHistory) }) { Text("Cerrar") } }
+                confirmButton = {
+                    Row {
+                        if (state.historyNextCursor != null) {
+                            TextButton(enabled = !state.historyLoadingMore, onClick = { onIntent(GoalsIntent.LoadMoreHistory) }) {
+                                Text(if (state.historyLoadingMore) "Cargando…" else "Cargar más")
+                            }
+                        }
+                        TextButton(onClick = { onIntent(GoalsIntent.CloseHistory) }) { Text("Cerrar") }
+                    }
+                }
+            )
+        }
+
+        state.detailGoal?.let { goal ->
+            AlertDialog(
+                onDismissRequest = { onIntent(GoalsIntent.CloseGoalDetail) },
+                title = { Text(goal.name, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Ahorrado: ${goal.savedAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.savedAmount}")
+                        Text("Meta: ${goal.targetAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.targetAmount} · para el ${goal.targetDate.take(10)}")
+                        Text("Estado: ${goal.status} · versión ${goal.version}", style = MaterialTheme.typography.bodySmall)
+                        if (state.goalDetailLoading) Text("Actualizando…", style = MaterialTheme.typography.bodySmall)
+                        state.goalDetailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { onIntent(GoalsIntent.OpenGoalHistory(goal.id)) }) { Text("Ver aportaciones") }
+                },
+                dismissButton = { TextButton(onClick = { onIntent(GoalsIntent.CloseGoalDetail) }) { Text("Cerrar") } }
+            )
+        }
+
+        state.contributionDetail?.let { c ->
+            AlertDialog(
+                onDismissRequest = { onIntent(GoalsIntent.CloseContributionDetail) },
+                title = { Text("Aportación", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("Monto: ${c.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: c.amount}")
+                        Text("Fecha: ${c.occurredAt} · ${if (c.status == "reversed") "Revertida" else "Aplicada"}", style = MaterialTheme.typography.bodySmall)
+                        c.allocations.forEach { a ->
+                            val name = state.goals.firstOrNull { it.id == a.goalId }?.name ?: a.goalId
+                            Text("• $name: ${a.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: a.amount}", style = MaterialTheme.typography.bodySmall)
+                        }
+                        if (state.contributionDetailLoading) Text("Actualizando…", style = MaterialTheme.typography.bodySmall)
+                        state.contributionDetailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    if (c.status != "reversed") TextButton(onClick = { reversing = c; reasonInput = ""; onIntent(GoalsIntent.CloseContributionDetail) }) { Text("Revertir") }
+                },
+                dismissButton = { TextButton(onClick = { onIntent(GoalsIntent.CloseContributionDetail) }) { Text("Cerrar") } }
             )
         }
 
@@ -464,14 +518,14 @@ private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
 }
 
 @Composable
-private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onOpen: () -> Unit = {}) {
     val saved = goal.savedAmount.toDoubleOrNull() ?: 0.0
     val target = goal.targetAmount.toDoubleOrNull() ?: 1.0
     val rawProgress = if (target > 0) (saved / target).toFloat() else 0f
     val clampedProgress = rawProgress.coerceIn(0f, 1f)
     val displayPercent = (clampedProgress * 100).toInt()
 
-    SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+    SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.tertiary, onClick = onOpen) {
         Column(
             modifier = Modifier.fillMaxWidth()
         ) {

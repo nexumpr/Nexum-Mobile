@@ -2,6 +2,7 @@ package mx.nexum.app.auth.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -218,11 +219,11 @@ fun RegisterScreen(
                     OutlinedTextField(
                         value = state.incomeAmount,
                         onValueChange = { onIntent(RegisterIntent.IncomeAmountChanged(it)) },
-                        label = { Text("Ingreso mensual") },
+                        label = { Text("Ingreso habitual") },
                         singleLine = true,
                         isError = state.incomeError != null,
                         supportingText = {
-                            Text(state.incomeError ?: "Frecuencia: mensual (ej. 15000.00)")
+                            Text(state.incomeError ?: "Ej. 15000.00 · elige la frecuencia con la que lo recibes")
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                         enabled = !state.isLoading,
@@ -231,6 +232,13 @@ fun RegisterScreen(
                             focusedBorderColor = MaterialTheme.colorScheme.primary,
                             unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
                         ),
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    mx.nexum.app.financial.ui.NexumFrequencyChips(
+                        catalog = state.frequencies,
+                        selected = state.incomeFrequency,
+                        onSelect = { onIntent(RegisterIntent.IncomeFrequencyChanged(it)) },
+                        enabled = !state.isLoading,
                         modifier = Modifier.fillMaxWidth()
                     )
                     Spacer(modifier = Modifier.height(16.dp))
@@ -254,6 +262,7 @@ fun RegisterScreen(
                             ExpenseCard(
                                 index = index,
                                 draft = draft,
+                                frequencies = state.frequencies,
                                 enabled = !state.isLoading,
                                 onIntent = onIntent
                             )
@@ -299,6 +308,22 @@ fun RegisterScreen(
                                 color = MaterialTheme.colorScheme.onSurface
                             )
                             TextButton(
+                                onClick = { onIntent(RegisterIntent.OpenNotice) },
+                                contentPadding = PaddingValues(0.dp),
+                                modifier = Modifier.defaultMinSize(minHeight = 32.dp)
+                            ) {
+                                Text(
+                                    text = if (state.privacyNoticeVersion.isBlank()) "Leer el aviso de privacidad vigente"
+                                    else "Leer el aviso de privacidad (versión ${state.privacyNoticeVersion})",
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontWeight = FontWeight.Bold,
+                                        textDecoration = TextDecoration.Underline
+                                    ),
+                                    softWrap = true,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            TextButton(
                                 onClick = {
                                     val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nexumpr.github.io/nexum-privacidad/"))
                                     try {
@@ -309,7 +334,7 @@ fun RegisterScreen(
                                 modifier = Modifier.defaultMinSize(minHeight = 32.dp)
                             ) {
                                 Text(
-                                    text = "Ver Términos y Condiciones en la web",
+                                    text = "Ver Términos y Condiciones en la web (información complementaria)",
                                     style = MaterialTheme.typography.bodySmall.copy(
                                         fontWeight = FontWeight.Bold,
                                         textDecoration = TextDecoration.Underline
@@ -319,6 +344,36 @@ fun RegisterScreen(
                                 )
                             }
                         }
+                    }
+                    if (state.noticeVisible) {
+                        androidx.compose.material3.AlertDialog(
+                            onDismissRequest = { onIntent(RegisterIntent.CloseNotice) },
+                            title = {
+                                Text(
+                                    if (state.noticeTitle.isBlank()) "Aviso de privacidad"
+                                    else "${state.noticeTitle} · v${state.privacyNoticeVersion}"
+                                )
+                            },
+                            text = {
+                                when {
+                                    state.noticeLoading -> CircularProgressIndicator()
+                                    state.noticeError != null -> Text(state.noticeError!!, color = MaterialTheme.colorScheme.error)
+                                    else -> Column(modifier = Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                                        Text(state.noticeBody, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                if (state.noticeError != null) {
+                                    TextButton(onClick = { onIntent(RegisterIntent.OpenNotice) }) { Text("Reintentar") }
+                                } else {
+                                    TextButton(onClick = { onIntent(RegisterIntent.CloseNotice) }) { Text("Cerrar") }
+                                }
+                            },
+                            dismissButton = if (state.noticeError != null) {
+                                { TextButton(onClick = { onIntent(RegisterIntent.CloseNotice) }) { Text("Cerrar") } }
+                            } else null
+                        )
                     }
                     state.termsError?.let {
                         Text(
@@ -369,6 +424,7 @@ fun RegisterScreen(
 private fun ExpenseCard(
     index: Int,
     draft: ExpenseDraft,
+    frequencies: List<mx.nexum.app.financial.data.dto.FrequencyDto>,
     enabled: Boolean,
     onIntent: (RegisterIntent) -> Unit
 ) {
@@ -403,6 +459,13 @@ private fun ExpenseCard(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                 enabled = enabled,
                 shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+            mx.nexum.app.financial.ui.NexumFrequencyChips(
+                catalog = frequencies,
+                selected = draft.frequency,
+                onSelect = { onIntent(RegisterIntent.ExpenseChanged(index, draft.copy(frequency = it))) },
+                enabled = enabled,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(12.dp))

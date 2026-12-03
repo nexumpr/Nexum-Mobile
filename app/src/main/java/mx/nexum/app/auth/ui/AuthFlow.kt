@@ -47,7 +47,16 @@ fun AuthFlow(
 ) {
     val flowViewModel: AuthFlowViewModel = viewModel()
     val repository = flowViewModel.repository
-    val registerViewModel: RegisterViewModel = viewModel { RegisterViewModel(repository) }
+    val registerViewModel: RegisterViewModel = viewModel {
+        RegisterViewModel(
+            repository,
+            frequenciesProvider = {
+                mx.nexum.app.auth.data.network.NetworkModule.retrofit
+                    .create(mx.nexum.app.financial.data.network.FinancialApiService::class.java)
+                    .getFrequencies().items
+            }
+        )
+    }
     val loginViewModel: LoginViewModel = viewModel { LoginViewModel(repository) }
     val forgotPasswordViewModel: ForgotPasswordViewModel = viewModel { ForgotPasswordViewModel(repository) }
     val resetPasswordViewModel: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(repository) }

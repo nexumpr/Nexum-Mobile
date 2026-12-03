@@ -86,19 +86,58 @@ fun OnboardingScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    Text(
+                        text = "Pasos de configuración",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    listOf(
+                        "profile" to "Perfil",
+                        "income" to "Ingreso habitual",
+                        "privacy" to "Aviso de privacidad",
+                        "permissions" to "Permisos opcionales"
+                    ).forEach { (id, label) ->
+                        val ok = id in state.completedSteps
+                        Text(
+                            text = (if (ok) "✓ " else "○ ") + label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (ok) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
                     state.errorMessage?.let { error ->
                         NexumNotice(text = error, color = MaterialTheme.colorScheme.error)
                     }
                     if (state.isLoading) {
                         NexumLoading()
                     } else {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        val launcher = androidx.activity.compose.rememberLauncherForActivityResult(
+                            androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+                        ) { granted -> onIntent(OnboardingIntent.Complete(notificationsGranted = granted)) }
                         NexumPrimaryButton(
-                            text = "Continuar a Nexum",
-                            onClick = { onIntent(OnboardingIntent.Complete(limitedMode = false)) }
+                            text = "Permitir notificaciones y continuar",
+                            enabled = !state.isSubmitting,
+                            loading = state.isSubmitting,
+                            onClick = {
+                                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.TIRAMISU) {
+                                    onIntent(OnboardingIntent.Complete(notificationsGranted = true))
+                                } else if (androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context, android.Manifest.permission.POST_NOTIFICATIONS
+                                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                                ) {
+                                    onIntent(OnboardingIntent.Complete(notificationsGranted = true))
+                                } else {
+                                    launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            }
                         )
                         NexumSecondaryButton(
-                            text = "Continuar con funciones limitadas",
-                            onClick = { onIntent(OnboardingIntent.Complete(limitedMode = true)) }
+                            text = "Continuar sin notificaciones",
+                            onClick = { onIntent(OnboardingIntent.Complete(notificationsGranted = false)) }
+                        )
+                        NexumSecondaryButton(
+                            text = "Ahora no",
+                            onClick = { onIntent(OnboardingIntent.Skip) }
                         )
                     }
                 }

@@ -41,7 +41,16 @@ data class GoalsUiState(
     val historyLoading: Boolean = false,
     val historyError: String? = null,
     val contributions: List<ContributionDto> = emptyList(),
-    val goalActionError: String? = null
+    val goalActionError: String? = null,
+    val historyGoalId: String? = null,
+    val historyNextCursor: String? = null,
+    val historyLoadingMore: Boolean = false,
+    val detailGoal: GoalOleada2Dto? = null,
+    val goalDetailLoading: Boolean = false,
+    val goalDetailError: String? = null,
+    val contributionDetail: ContributionDto? = null,
+    val contributionDetailLoading: Boolean = false,
+    val contributionDetailError: String? = null
 ) : UiState {
     val canConfirmContribution: Boolean
         get() = contributionPreview?.canCommit == true &&
@@ -63,6 +72,12 @@ sealed interface GoalsIntent : UiIntent {
     data class DeleteGoal(val goalId: String) : GoalsIntent
     data class EditGoal(val goalId: String, val name: String, val targetAmount: String, val targetDate: String) : GoalsIntent
     data object OpenHistory : GoalsIntent
+    data class OpenGoalDetail(val goalId: String) : GoalsIntent
+    data class OpenGoalHistory(val goalId: String) : GoalsIntent
+    data object CloseGoalDetail : GoalsIntent
+    data object LoadMoreHistory : GoalsIntent
+    data class OpenContributionDetail(val contributionId: String) : GoalsIntent
+    data object CloseContributionDetail : GoalsIntent
     data object CloseHistory : GoalsIntent
     data class ReverseContribution(val contributionId: String, val reason: String) : GoalsIntent
 }
@@ -78,12 +93,15 @@ internal data class GoalsViewModelPorts(
     val createGoal: suspend (CreateGoalOleada2Request, String?) -> AuthResult<GoalOleada2Dto>,
     val previewContribution: suspend (String, String, List<GoalAllocationDto>) -> AuthResult<ContributionPreviewResponse>,
     val createContribution: suspend (String, String, List<GoalAllocationDto>, String, String?) -> AuthResult<ContributionDto>,
-    val refreshGoalDetail: suspend (String) -> AuthResult<GoalDto>,
+    val refreshGoalDetail: suspend (String) -> AuthResult<*>,
     val refreshFinancialSummary: suspend () -> AuthResult<FinancialSummaryResponse>,
     val now: () -> Instant = { Instant.now() },
     val deleteGoal: (suspend (String) -> AuthResult<Unit>)? = null,
     val updateGoal: (suspend (String, mx.nexum.app.financial.data.dto.GoalPatch, String?) -> AuthResult<GoalOleada2Dto>)? = null,
     val loadContributions: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.PageOfContributionResponse>)? = null,
+    val loadContributionsPage: (suspend (goalId: String?, cursor: String?) -> AuthResult<mx.nexum.app.financial.data.dto.PageOfContributionResponse>)? = null,
+    val loadGoalDetail: (suspend (String) -> AuthResult<GoalOleada2Dto>)? = null,
+    val loadContributionDetail: (suspend (String) -> AuthResult<ContributionDto>)? = null,
     val reverseContribution: (suspend (String, String, String?) -> AuthResult<ContributionDto>)? = null
 ) {
     companion object {
@@ -96,11 +114,14 @@ internal data class GoalsViewModelPorts(
             createContribution = { amount, currency, allocations, occurredAt, key ->
                 repository.createGoalContribution(amount, currency, allocations, occurredAt, key)
             },
-            refreshGoalDetail = { goalId -> repository.getGoalDetail(goalId) },
+            refreshGoalDetail = { goalId -> repository.getGoalDetailOleada2(goalId) },
             refreshFinancialSummary = { repository.getFinancialSummary() },
             deleteGoal = { repository.deleteGoalOleada3(it) },
             updateGoal = { id, patch, ifMatch -> repository.updateGoal(id, patch, ifMatch) },
             loadContributions = { repository.getGoalContributions(limit = 50) },
+            loadContributionsPage = { goalId, cursor -> repository.getGoalContributions(limit = 50, cursor = cursor, goalId = goalId) },
+            loadGoalDetail = { repository.getGoalDetailOleada2(it) },
+            loadContributionDetail = { repository.getGoalContributionDetail(it) },
             reverseContribution = { id, reason, key -> repository.reverseGoalContribution(id, reason, key) }
         )
     }
@@ -172,7 +193,13 @@ class GoalsViewModel internal constructor(
             is GoalsIntent.DeleteGoal -> deleteGoal(intent.goalId)
             is GoalsIntent.EditGoal -> editGoal(intent.goalId, intent.name, intent.targetAmount, intent.targetDate)
             GoalsIntent.OpenHistory -> openHistory()
-            GoalsIntent.CloseHistory -> setState { copy(showHistory = false, historyError = null) }
+            is GoalsIntent.OpenGoalHistory -> openHistory(intent.goalId)
+            GoalsIntent.CloseHistory -> setState { copy(showHistory = false, historyError = null, historyGoalId = null, historyNextCursor = null) }
+            is GoalsIntent.OpenGoalDetail -> openGoalDetail(intent.goalId)
+            GoalsIntent.CloseGoalDetail -> setState { copy(detailGoal = null, goalDetailError = null) }
+            GoalsIntent.LoadMoreHistory -> loadMoreHistory()
+            is GoalsIntent.OpenContributionDetail -> openContributionDetail(intent.contributionId)
+            GoalsIntent.CloseContributionDetail -> setState { copy(contributionDetail = null, contributionDetailError = null) }
             is GoalsIntent.ReverseContribution -> reverseContribution(intent.contributionId, intent.reason)
         }
     }
@@ -245,6 +272,7 @@ class GoalsViewModel internal constructor(
                 is AuthResult.Success -> {
                     goalKeys.remove(signature)
                     setState { copy(isCreating = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.GOAL, "goals")
                     emitEffect(GoalsEffect.ShowToast("Meta creada."))
                     loadGoals()
                 }
@@ -283,6 +311,7 @@ class GoalsViewModel internal constructor(
             when (val result = update(goalId, patch, "\"v${goal.version}\"")) {
                 is AuthResult.Success -> {
                     setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.GOAL, "goals")
                     emitEffect(GoalsEffect.ShowToast("Meta actualizada."))
                     loadGoals()
                 }
@@ -302,6 +331,7 @@ class GoalsViewModel internal constructor(
             when (val result = delete(goalId)) {
                 is AuthResult.Success -> {
                     setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.GOAL, "goals")
                     emitEffect(GoalsEffect.ShowToast("Meta eliminada."))
                     loadGoals()
                     ports.refreshFinancialSummary()
@@ -311,13 +341,58 @@ class GoalsViewModel internal constructor(
         }
     }
 
-    private fun openHistory() {
-        val loader = ports.loadContributions ?: return
-        setState { copy(showHistory = true, historyLoading = true, historyError = null) }
+    private fun openHistory(goalId: String? = null) {
+        val pager = ports.loadContributionsPage
+        val loader = ports.loadContributions
+        if (pager == null && loader == null) return
+        setState { copy(showHistory = true, historyLoading = true, historyError = null, historyGoalId = goalId, historyNextCursor = null, contributions = emptyList()) }
         viewModelScope.launch {
-            when (val result = loader()) {
-                is AuthResult.Success -> setState { copy(historyLoading = false, contributions = result.data.items) }
+            val result = if (pager != null) pager(goalId, null) else loader!!.invoke()
+            when (result) {
+                is AuthResult.Success -> setState { copy(historyLoading = false, contributions = result.data.items, historyNextCursor = result.data.nextCursor) }
                 is AuthResult.Failure -> setState { copy(historyLoading = false, historyError = result.error.message) }
+            }
+        }
+    }
+
+    private fun loadMoreHistory() {
+        val pager = ports.loadContributionsPage ?: return
+        val cursor = currentState.historyNextCursor ?: return
+        if (currentState.historyLoadingMore || currentState.historyLoading) return
+        val goalId = currentState.historyGoalId
+        viewModelScope.launch {
+            setState { copy(historyLoadingMore = true) }
+            when (val result = pager(goalId, cursor)) {
+                is AuthResult.Success -> if (currentState.historyGoalId == goalId) {
+                    setState { copy(historyLoadingMore = false, contributions = (contributions + result.data.items).distinctBy { it.id }, historyNextCursor = result.data.nextCursor) }
+                } else setState { copy(historyLoadingMore = false) }
+                is AuthResult.Failure -> setState { copy(historyLoadingMore = false, historyError = result.error.message) }
+            }
+        }
+    }
+
+    /** detalle vigente de la meta; desde aquí se abre el historial filtrado por esa meta. */
+    private fun openGoalDetail(goalId: String) {
+        val loader = ports.loadGoalDetail ?: return
+        if (currentState.goalDetailLoading) return
+        viewModelScope.launch {
+            setState { copy(goalDetailLoading = true, goalDetailError = null, detailGoal = goals.firstOrNull { it.id == goalId }) }
+            when (val result = loader(goalId)) {
+                is AuthResult.Success -> setState { copy(goalDetailLoading = false, detailGoal = result.data) }
+                is AuthResult.Failure -> setState { copy(goalDetailLoading = false, goalDetailError = result.error.message) }
+            }
+        }
+    }
+
+    /** detalle de una aportación del historial. */
+    private fun openContributionDetail(contributionId: String) {
+        val loader = ports.loadContributionDetail ?: return
+        if (currentState.contributionDetailLoading) return
+        viewModelScope.launch {
+            setState { copy(contributionDetailLoading = true, contributionDetailError = null, contributionDetail = contributions.firstOrNull { it.id == contributionId }) }
+            when (val result = loader(contributionId)) {
+                is AuthResult.Success -> setState { copy(contributionDetailLoading = false, contributionDetail = result.data) }
+                is AuthResult.Failure -> setState { copy(contributionDetailLoading = false, contributionDetailError = result.error.message) }
             }
         }
     }
@@ -338,9 +413,10 @@ class GoalsViewModel internal constructor(
                 is AuthResult.Success -> {
                     reverseKeys.remove(signature)
                     setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.GOAL, "goals")
                     emitEffect(GoalsEffect.ShowToast("Aportación revertida."))
-                    ports.loadContributions?.invoke()?.let { r ->
-                        if (r is AuthResult.Success) setState { copy(contributions = r.data.items) }
+                    (ports.loadContributionsPage?.invoke(currentState.historyGoalId, null) ?: ports.loadContributions?.invoke())?.let { r ->
+                        if (r is AuthResult.Success) setState { copy(contributions = r.data.items, historyNextCursor = r.data.nextCursor, contributionDetail = null) }
                     }
                     loadGoals()
                     ports.refreshFinancialSummary()
@@ -503,6 +579,7 @@ class GoalsViewModel internal constructor(
                         )
                     }
                     emitEffect(GoalsEffect.ShowToast("Aportación confirmada."))
+                    FinancialMutationBus.publish(MutationKind.CONTRIBUTION, "goals")
                     emitEffect(GoalsEffect.ContributionCommitted)
                     refreshAfterCommit(allocations)
                 }
@@ -523,9 +600,7 @@ class GoalsViewModel internal constructor(
             is AuthResult.Success -> setState { copy(goals = goals.data, isLoading = false) }
             is AuthResult.Failure -> Unit
         }
-        allocations.map { it.goalId }.distinct().forEach { goalId ->
-            ports.refreshGoalDetail(goalId)
-        }
+        allocations.map { it.goalId }.distinct().forEach { goalId -> ports.refreshGoalDetail(goalId) }
         ports.refreshFinancialSummary()
     }
 

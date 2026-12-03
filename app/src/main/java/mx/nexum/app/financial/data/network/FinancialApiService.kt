@@ -34,10 +34,12 @@ import mx.nexum.app.financial.data.dto.HealthDto
 import mx.nexum.app.financial.data.dto.IncomeDto
 import mx.nexum.app.financial.data.dto.MovementDto
 import mx.nexum.app.financial.data.dto.MovementOleada2Dto
+import mx.nexum.app.financial.data.dto.MovementPatchRequest
 import mx.nexum.app.financial.data.dto.MovementsListResponse
 import mx.nexum.app.financial.data.dto.NotificationDto
 import mx.nexum.app.financial.data.dto.NotificationPreferencesDto
 import mx.nexum.app.financial.data.dto.OnboardingStatusResponse
+import mx.nexum.app.financial.data.dto.PageOfConsentResponse
 import mx.nexum.app.financial.data.dto.PageOfCategoryResponse
 import mx.nexum.app.financial.data.dto.PageOfFaqResponse
 import mx.nexum.app.financial.data.dto.PageOfFrequencyResponse
@@ -220,6 +222,12 @@ interface FinancialApiService {
         @Path("goalId") goalId: String
     ): retrofit2.Response<GoalDto>
 
+    @GET("goals/{goalId}")
+    suspend fun getGoalDetailOleada2(
+        @Header("Authorization") authorization: String,
+        @Path("goalId") goalId: String
+    ): retrofit2.Response<GoalOleada2Dto>
+
     @PATCH("goals/{goalId}")
     suspend fun updateGoal(
         @Header("Authorization") authorization: String,
@@ -236,8 +244,7 @@ interface FinancialApiService {
     @PATCH("users/me/onboarding")
     suspend fun updateOnboardingStatus(
         @Header("Authorization") authorization: String,
-        @Body request: UpdateOnboardingRequest,
-        @Header("Idempotency-Key") idempotencyKey: String? = null
+        @Body request: UpdateOnboardingRequest
     ): OnboardingStatusResponse
 
     // Oleada 1 Endpoints (E012, E013, E015, E016, E017, E068, E069, E070, E071)
@@ -260,14 +267,15 @@ interface FinancialApiService {
 
     @GET("users/me/consents")
     suspend fun getUserConsents(
-        @Header("Authorization") authorization: String
-    ): List<ConsentItemDto>
+        @Header("Authorization") authorization: String,
+        @Query("limit") limit: Int? = null,
+        @Query("cursor") cursor: String? = null
+    ): PageOfConsentResponse
 
     @POST("users/me/consents")
     suspend fun recordConsent(
         @Header("Authorization") authorization: String,
-        @Body request: RecordConsentRequest,
-        @Header("Idempotency-Key") idempotencyKey: String? = null
+        @Body request: RecordConsentRequest
     ): ConsentItemDto
 
     @GET("users/me/preferences")
@@ -315,6 +323,20 @@ interface FinancialApiService {
         @Header("Idempotency-Key") idempotencyKey: String,
         @Body request: CreateMovementOleada2Request
     ): MovementOleada2Dto
+
+    @GET("movements/{movementId}")
+    suspend fun getMovementDetailOleada2(
+        @Header("Authorization") authorization: String,
+        @Path("movementId") movementId: String
+    ): retrofit2.Response<MovementOleada2Dto>
+
+    @PATCH("movements/{movementId}")
+    suspend fun patchMovementOleada2(
+        @Header("Authorization") authorization: String,
+        @Header("If-Match") ifMatch: String,
+        @Path("movementId") movementId: String,
+        @Body request: MovementPatchRequest
+    ): retrofit2.Response<MovementOleada2Dto>
 
     @DELETE("movements/{movementId}")
     suspend fun deleteMovementOleada2(
@@ -499,7 +521,6 @@ interface FinancialApiService {
     @PUT("notification-preferences")
     suspend fun updateNotificationPreferences(
         @Header("Authorization") authorization: String,
-        @Header("If-Match") ifMatch: String,
         @Body request: UpdateNotificationPreferencesRequest
     ): retrofit2.Response<NotificationPreferencesDto>
 

@@ -365,6 +365,7 @@ class RegisterMovementViewModel internal constructor(
                     }
                     emitEffect(RegisterMovementEffect.ShowToast("Movimiento guardado con éxito."))
                     emitEffect(RegisterMovementEffect.MovementCreated(createdId))
+                    FinancialMutationBus.publish(MutationKind.MOVEMENT, "register")
                     emitEffect(RegisterMovementEffect.MovementRegistered(createdId))
                     emitEffect(RegisterMovementEffect.CloseReview)
                     ports.refreshMovements()

@@ -24,7 +24,7 @@ data class RemindersUiState(
 sealed interface RemindersIntent : UiIntent {
     data object LoadReminders : RemindersIntent
     data class CreateReminder(val title: String, val dueAt: String, val frequency: String? = null) : RemindersIntent
-    data class EditReminder(val reminderId: String, val version: Int, val title: String, val dueAt: String, val active: Boolean) : RemindersIntent
+    data class EditReminder(val reminderId: String, val version: Int, val title: String, val dueAt: String, val active: Boolean, val frequency: String? = null) : RemindersIntent
     data class DeleteReminder(val reminderId: String) : RemindersIntent
 }
 
@@ -44,7 +44,7 @@ class RemindersViewModel(
         when (intent) {
             RemindersIntent.LoadReminders -> loadReminders()
             is RemindersIntent.CreateReminder -> createReminder(intent.title, intent.dueAt, intent.frequency)
-            is RemindersIntent.EditReminder -> editReminder(intent.reminderId, intent.title, intent.dueAt, intent.active)
+            is RemindersIntent.EditReminder -> editReminder(intent.reminderId, intent.title, intent.dueAt, intent.active, intent.frequency)
             is RemindersIntent.DeleteReminder -> deleteReminder(intent.reminderId)
         }
     }
@@ -102,8 +102,17 @@ class RemindersViewModel(
         }
     }
 
-    private fun editReminder(reminderId: String, title: String, dueAt: String, active: Boolean) {
+    private fun editReminder(reminderId: String, title: String, dueAt: String, active: Boolean, frequency: String?) {
         if (currentState.isSubmitting) return
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || cleanTitle.length > 120) {
+            setState { copy(errorMessage = "El título debe tener entre 1 y 120 caracteres.") }
+            return
+        }
+        if (runCatching { java.time.Instant.parse(dueAt) }.isFailure) {
+            setState { copy(errorMessage = "La fecha del recordatorio no es válida.") }
+            return
+        }
         viewModelScope.launch {
             val ifMatch = currentState.etags[reminderId]?.takeIf { it.isNotBlank() }
             if (ifMatch == null) {
@@ -113,7 +122,7 @@ class RemindersViewModel(
             }
 
             setState { copy(isSubmitting = true, errorMessage = null) }
-            when (val result = financialRepository.updateReminder(reminderId, ifMatch, title, dueAt, active)) {
+            when (val result = financialRepository.updateReminder(reminderId, ifMatch, cleanTitle, dueAt, active, frequency)) {
                 is AuthResult.Success -> {
                     setState { copy(isSubmitting = false, successCount = successCount + 1) }
                     emitEffect(RemindersEffect.ShowToast("Recordatorio actualizado."))

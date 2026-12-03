@@ -53,27 +53,28 @@ object GuestDemoData {
     val bootstrapFull: BootstrapResponse = BootstrapResponse(
         profile = BootstrapProfileDto(
             id = "synthetic_demo_user",
-            name = "Invitado Demo",
             email = "invitado.demo@nexum.invalid",
+            displayName = "Invitado Demo",
             emailVerified = false
         ),
-        summary = BootstrapSummaryDto(
-            income = 24500.0,
-            fixedExpenses = 6800.0,
-            variableExpenses = 4200.0,
-            savings = 5000.0,
-            available = 8500.0
+        financialSummary = BootstrapSummaryDto(
+            period = "2026-11",
+            currency = "MXN",
+            income = "24500.00",
+            expenses = "11000.00",
+            savings = "5000.00",
+            net = "8500.00",
+            asOf = AS_OF
         ),
-        streak = null,
-        config = null,
-        counts = null
+        catalogVersion = "synthetic-demo"
     )
 
     val income: IncomeDto = IncomeDto("24500.00", "monthly", AS_OF, 1)
 
     val onboarding: OnboardingStatusResponse = OnboardingStatusResponse(
-        stepsCompleted = listOf("profile", "income", "budgets"),
-        finishedAt = null
+        completedSteps = listOf("profile", "income"),
+        done = false,
+        version = 1
     )
 
     val categories: List<CategoryDto> = listOf(
@@ -96,7 +97,13 @@ object GuestDemoData {
         variableExpenses = 4200.0,
         savings = 5000.0,
         available = 8500.0,
-        currency = "MXN"
+        currency = "MXN",
+        period = "2026-11",
+        asOf = AS_OF,
+        incomeExact = "24500.00",
+        expensesExact = "11000.00",
+        savingsExact = "5000.00",
+        netExact = "8500.00"
     )
 
     val summaryOleada3: FinancialSummaryOleada3Dto = FinancialSummaryOleada3Dto(
@@ -414,7 +421,7 @@ object GuestDemoData {
     )
 
     val consents: List<ConsentItemDto> = listOf(
-        ConsentItemDto(PRIVACY_VERSION, AS_OF, "synthetic_demo")
+        ConsentItemDto("synthetic_demo_consent", PRIVACY_VERSION, "privacyNotice", true, AS_OF)
     )
 
     val faq: List<FaqItemDto> = listOf(

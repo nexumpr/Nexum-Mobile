@@ -161,13 +161,13 @@ fun FinancialSummaryScreen(
                 NexumHeroCard {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
-                            text = "SALDO LÍQUIDO",
+                            text = "SALDO NETO DEL PERIODO",
                             style = MaterialTheme.typography.labelMedium.copy(letterSpacing = 1.4.sp),
                             color = Color.White.copy(alpha = 0.72f)
                         )
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = formatMoney(summary.available),
+                            text = formatMoney(summary.netAmount),
                             style = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp),
                             color = Color.White,
                             maxLines = 1,
@@ -175,7 +175,7 @@ fun FinancialSummaryScreen(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "Disponible tras gastos y ahorros del periodo",
+                            text = "Ingresos reales menos gastos registrados y ahorro",
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.White.copy(alpha = 0.72f)
                         )
@@ -191,14 +191,14 @@ fun FinancialSummaryScreen(
                 ) {
                     SummaryCard(
                         title = "INGRESOS",
-                        amount = summary.income,
+                        amount = summary.incomeAmount,
                         icon = TablerIcons.TrendingUp,
                         accentColor = MaterialTheme.colorScheme.tertiary,
                         modifier = Modifier.weight(1f)
                     )
                     SummaryCard(
                         title = "AHORROS",
-                        amount = summary.savings,
+                        amount = summary.savingsAmount,
                         icon = TablerIcons.Coin,
                         accentColor = MaterialTheme.colorScheme.secondary,
                         modifier = Modifier.weight(1f)
@@ -212,18 +212,28 @@ fun FinancialSummaryScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     SummaryCard(
-                        title = "GASTOS FIJOS",
-                        amount = summary.fixedExpenses,
+                        title = "GASTOS REGISTRADOS",
+                        amount = summary.expensesAmount,
                         icon = TablerIcons.Receipt,
                         accentColor = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f)
                     )
-                    SummaryCard(
-                        title = "GASTOS VARIABLES",
-                        amount = summary.variableExpenses,
-                        icon = TablerIcons.ArrowDownRight,
-                        accentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
-                        modifier = Modifier.weight(1f)
+                    state.scheduledPaymentsTotal?.toBigDecimalOrNull()?.let { scheduled ->
+                        SummaryCard(
+                            title = "PROGRAMADO (${state.scheduledPaymentsCount ?: 0})",
+                            amount = scheduled,
+                            icon = TablerIcons.ArrowDownRight,
+                            accentColor = MaterialTheme.colorScheme.error.copy(alpha = 0.8f),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+                state.configuredIncome?.toBigDecimalOrNull()?.let { configured ->
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Ingreso habitual configurado: ${formatMoney(configured)}. Los pagos programados aún no se han pagado.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -255,7 +265,7 @@ private fun StatusChip(
 @Composable
 private fun SummaryCard(
     title: String,
-    amount: Double,
+    amount: java.math.BigDecimal,
     icon: ImageVector,
     accentColor: Color,
     modifier: Modifier = Modifier

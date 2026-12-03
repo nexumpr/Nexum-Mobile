@@ -49,6 +49,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.ui.text.style.TextOverflow
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Bell
+import compose.icons.tablericons.Edit
 import compose.icons.tablericons.BellOff
 import compose.icons.tablericons.Plus
 import compose.icons.tablericons.Trash
@@ -69,10 +70,14 @@ fun RemindersScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var titleInput by remember { mutableStateOf("") }
+    var timeInput by remember { mutableStateOf("09:00") }
+    var frequencyInput by remember { mutableStateOf<String?>(null) }
+    var editing by remember { mutableStateOf<mx.nexum.app.financial.data.dto.ReminderDto?>(null) }
     var dueDateInput by remember { mutableStateOf(java.time.LocalDate.now().plusDays(1).toString()) }
     val dateValid = remember(dueDateInput) {
         runCatching { java.time.LocalDate.parse(dueDateInput.trim()) }.isSuccess
     }
+    val timeValid = remember(timeInput) { runCatching { java.time.LocalTime.parse(timeInput.trim()) }.isSuccess }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -130,7 +135,8 @@ fun RemindersScreen(
                                     )
                                 )
                             },
-                            onDelete = { onIntent(RemindersIntent.DeleteReminder(reminder.id)) }
+                            onDelete = { onIntent(RemindersIntent.DeleteReminder(reminder.id)) },
+                            onEdit = { editing = reminder }
                         )
                     }
                 }
@@ -146,6 +152,9 @@ fun RemindersScreen(
                 .padding(24.dp)
         ) {
             Icon(TablerIcons.Plus, contentDescription = "Nuevo Recordatorio")
+        }
+        editing?.let { target ->
+            EditReminderDialog(target, state, onDismiss = { editing = null }, onIntent = onIntent)
         }
         if (showAddDialog) {
             NexumCloseOnSuccess(state.successCount) {
@@ -176,19 +185,28 @@ fun RemindersScreen(
                             supportingText = { if (!dateValid) Text("Usa el formato AAAA-MM-DD") },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedTextField(
+                            value = timeInput,
+                            onValueChange = { timeInput = it.take(5) },
+                            label = { Text("Hora (HH:mm, ${java.util.TimeZone.getDefault().id})") },
+                            singleLine = true,
+                            isError = !timeValid,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        ReminderFrequencyChips(frequencyInput) { frequencyInput = it }
                         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = titleInput.isNotBlank() && dateValid && !state.isSubmitting,
+                        enabled = titleInput.isNotBlank() && dateValid && timeValid && !state.isSubmitting,
                         onClick = {
                             val dueAt = java.time.LocalDate.parse(dueDateInput.trim())
-                                .atTime(9, 0)
+                                .atTime(java.time.LocalTime.parse(timeInput.trim()))
                                 .atZone(java.time.ZoneId.systemDefault())
                                 .toInstant()
                                 .toString()
-                            onIntent(RemindersIntent.CreateReminder(titleInput.trim(), dueAt))
+                            onIntent(RemindersIntent.CreateReminder(titleInput.trim(), dueAt, frequencyInput))
                         }
                     ) {
                         Text(if (state.isSubmitting) "Guardando…" else "Crear Recordatorio")
@@ -209,7 +227,8 @@ private fun ReminderCard(
     reminder: ReminderDto,
     busy: Boolean,
     onToggleActive: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onEdit: () -> Unit = {}
 ) {
     NexumCard {
         Row(
@@ -232,7 +251,7 @@ private fun ReminderCard(
                 Spacer(modifier = Modifier.height(4.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Vence: ${reminder.dueAt.take(10)}",
+                        text = "Vence: " + reminderLocalText(reminder) + (reminder.frequency?.let { " · " + reminderFrequencyLabel(it) } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -247,11 +266,90 @@ private fun ReminderCard(
                 onCheckedChange = { onToggleActive() },
                 enabled = !busy
             )
+            IconButton(enabled = !busy, onClick = onEdit) {
+                Icon(TablerIcons.Edit, contentDescription = "Editar recordatorio ${reminder.title}", tint = MaterialTheme.colorScheme.primary)
+            }
             IconButton(enabled = !busy, onClick = onDelete) {
                 Icon(TablerIcons.Trash, contentDescription = "Eliminar recordatorio ${reminder.title}", tint = MaterialTheme.colorScheme.error)
             }
         }
     }
+}
+
+private fun reminderZone(reminder: mx.nexum.app.financial.data.dto.ReminderDto): java.time.ZoneId =
+    runCatching { java.time.ZoneId.of(reminder.timezone) }.getOrDefault(java.time.ZoneId.systemDefault())
+
+private fun reminderLocalText(reminder: mx.nexum.app.financial.data.dto.ReminderDto): String =
+    runCatching {
+        val local = java.time.Instant.parse(reminder.dueAt).atZone(reminderZone(reminder))
+        "${local.toLocalDate()} ${local.toLocalTime().withSecond(0).withNano(0)}"
+    }.getOrDefault(reminder.dueAt.take(10))
+
+private fun reminderFrequencyLabel(raw: String) = when (raw) {
+    "daily" -> "Diario"
+    "weekly" -> "Semanal"
+    "monthly" -> "Mensual"
+    else -> raw
+}
+
+@Composable
+private fun ReminderFrequencyChips(selected: String?, onSelect: (String?) -> Unit) {
+    androidx.compose.foundation.layout.Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        listOf<String?>(null, "daily", "weekly", "monthly").forEach { value ->
+            androidx.compose.material3.FilterChip(
+                selected = selected == value,
+                onClick = { onSelect(value) },
+                label = { Text(if (value == null) "Sin cambio/única" else reminderFrequencyLabel(value), style = MaterialTheme.typography.labelSmall) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditReminderDialog(
+    reminder: mx.nexum.app.financial.data.dto.ReminderDto,
+    state: RemindersUiState,
+    onDismiss: () -> Unit,
+    onIntent: (RemindersIntent) -> Unit
+) {
+    val zone = reminderZone(reminder)
+    val localStart = remember(reminder.id, reminder.version) { runCatching { java.time.Instant.parse(reminder.dueAt).atZone(zone) }.getOrNull() }
+    var title by remember(reminder.id, reminder.version) { mutableStateOf(reminder.title) }
+    var date by remember(reminder.id, reminder.version) { mutableStateOf(localStart?.toLocalDate()?.toString().orEmpty()) }
+    var time by remember(reminder.id, reminder.version) { mutableStateOf(localStart?.toLocalTime()?.withSecond(0)?.withNano(0)?.toString().orEmpty()) }
+    var frequency by remember(reminder.id, reminder.version) { mutableStateOf(reminder.frequency) }
+    var active by remember(reminder.id, reminder.version) { mutableStateOf(reminder.active) }
+    val parsedDate = runCatching { java.time.LocalDate.parse(date.trim()) }.getOrNull()
+    val parsedTime = runCatching { java.time.LocalTime.parse(time.trim()) }.getOrNull()
+    NexumCloseOnSuccess(state.successCount) { onDismiss() }
+    AlertDialog(
+        onDismissRequest = { if (!state.isSubmitting) onDismiss() },
+        title = { Text("Editar recordatorio", fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                OutlinedTextField(value = title, onValueChange = { title = it }, label = { Text("Título") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = date, onValueChange = { date = it.take(10) }, label = { Text("Fecha (AAAA-MM-DD)") }, singleLine = true, isError = parsedDate == null, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = time, onValueChange = { time = it.take(5) }, label = { Text("Hora (HH:mm, ${reminder.timezone})") }, singleLine = true, isError = parsedTime == null, modifier = Modifier.fillMaxWidth())
+                ReminderFrequencyChips(frequency) { frequency = it }
+                androidx.compose.foundation.layout.Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text("Activo")
+                    androidx.compose.material3.Switch(checked = active, onCheckedChange = { active = it })
+                }
+                state.conflictMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            }
+        },
+        confirmButton = {
+            Button(
+                enabled = !state.isSubmitting && title.isNotBlank() && parsedDate != null && parsedTime != null,
+                onClick = {
+                    val dueAt = parsedDate!!.atTime(parsedTime!!).atZone(zone).toInstant().toString()
+                    onIntent(RemindersIntent.EditReminder(reminder.id, reminder.version, title.trim(), dueAt, active, frequency))
+                }
+            ) { Text(if (state.isSubmitting) "Guardando…" else "Guardar cambios") }
+        },
+        dismissButton = { TextButton(enabled = !state.isSubmitting, onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Preview(showBackground = true)

@@ -55,6 +55,10 @@ private val mxLocale: Locale = Locale.forLanguageTag("es-MX")
 fun formatMoney(value: Double): String =
     NumberFormat.getCurrencyInstance(mxLocale).apply { currency = Currency.getInstance("MXN") }.format(value)
 
+/** Formato monetario de un importe exacto; conserva el signo negativo. */
+fun formatMoney(value: java.math.BigDecimal): String =
+    NumberFormat.getCurrencyInstance(mxLocale).apply { currency = Currency.getInstance("MXN") }.format(value)
+
 @Composable
 fun NexumCard(
     modifier: Modifier = Modifier,

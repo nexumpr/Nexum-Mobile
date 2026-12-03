@@ -84,6 +84,7 @@ fun RecurringPaymentsScreen(
 
     var conceptInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
+    var frequencyInput by remember { mutableStateOf("monthly") }
     var startDate by remember { mutableStateOf(LocalDate.now()) }
     var nextDueDate by remember { mutableStateOf(startDate) }
     var datePickerTarget by remember { mutableStateOf<RecurringDateField?>(null) }
@@ -180,6 +181,7 @@ fun RecurringPaymentsScreen(
                 showAddDialog = false
                 conceptInput = ""
                 amountInput = ""
+                frequencyInput = "monthly"
                 startDate = LocalDate.now()
                 nextDueDate = startDate
             }
@@ -203,6 +205,15 @@ fun RecurringPaymentsScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        NexumFrequencyChips(
+                            catalog = state.frequencies,
+                            selected = frequencyInput,
+                            onSelect = { frequencyInput = it },
+                            enabled = !state.isSubmitting
+                        )
+                        FrequencySupport.monthlyEquivalent(canonicalMoney(amountInput) ?: "", frequencyInput)?.let { eq ->
+                            Text("Equivalente mensual estimado: ${formatMoney(eq)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                         RecurringReadOnlyDateField(
                             label = "Fecha de inicio (YYYY-MM-DD)",
                             date = startDate,
@@ -225,7 +236,8 @@ fun RecurringPaymentsScreen(
                                     name = conceptInput.trim(),
                                     amount = amountInput.trim(),
                                     startDate = formatRecurringDate(startDate),
-                                    nextDueDate = formatRecurringDate(nextDueDate)
+                                    nextDueDate = formatRecurringDate(nextDueDate),
+                                    frequency = frequencyInput
                                 )
                             )
                         }
@@ -372,7 +384,8 @@ private fun RecurringPaymentCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "${recurringTypeLabel(payment.type)} • ${recurringFrequencyLabel(payment.frequency)}",
+                        text = "${recurringTypeLabel(payment.type)} • ${recurringFrequencyLabel(payment.frequency)}" +
+                            (FrequencySupport.monthlyEquivalent(payment.amount, payment.frequency)?.let { " • ≈ ${formatMoney(it)}/mes" } ?: ""),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -420,7 +433,9 @@ private fun RecurringPaymentCard(
 private fun recurringFrequencyLabel(raw: String): String = when (raw.lowercase()) {
     "daily" -> "Diario"
     "weekly" -> "Semanal"
-    "biweekly" -> "Quincenal"
+    "fortnightly", "biweekly" -> "Quincenal"
+    "bimonthly" -> "Bimestral"
+    "semiannual" -> "Semestral"
     "monthly" -> "Mensual"
     "quarterly" -> "Trimestral"
     "yearly", "annual" -> "Anual"

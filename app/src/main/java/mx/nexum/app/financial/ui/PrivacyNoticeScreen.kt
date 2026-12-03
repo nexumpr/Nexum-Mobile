@@ -31,6 +31,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import mx.nexum.app.financial.data.dto.ConsentPurpose
 import mx.nexum.app.financial.data.dto.PrivacyNoticeDto
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Arrangement
@@ -126,9 +127,54 @@ fun PrivacyNoticeScreen(
                         NexumPrimaryButton(
                             text = "Aceptar Términos de Privacidad",
                             onClick = { onIntent(PrivacyNoticeIntent.AcceptConsent(notice.version)) },
-                            enabled = !state.isLoading,
+                            enabled = !state.isLoading && state.pendingPurpose == null,
                             loading = state.isLoading
                         )
+                    }
+                }
+                NexumCard {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Tus decisiones de consentimiento",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Son independientes de los permisos de Android y de tus preferencias de notificación.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        listOf(
+                            ConsentPurpose.PRIVACY_NOTICE to "Aviso de privacidad",
+                            ConsentPurpose.NOTIFICATIONS to "Comunicaciones y notificaciones",
+                            ConsentPurpose.ANALYTICS to "Analítica de uso"
+                        ).forEach { (purpose, label) ->
+                            val latest = state.latestConsent(purpose)
+                            val granted = latest?.granted == true
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(
+                                        text = when {
+                                            latest == null -> "Sin decisión registrada"
+                                            granted -> "Aceptado · versión ${latest.noticeVersion}"
+                                            else -> "Retirado · versión ${latest.noticeVersion}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = granted,
+                                    onCheckedChange = { onIntent(PrivacyNoticeIntent.SetConsent(purpose, it)) },
+                                    enabled = state.pendingPurpose == null && !state.isLoading
+                                )
+                            }
+                        }
                     }
                 }
             }

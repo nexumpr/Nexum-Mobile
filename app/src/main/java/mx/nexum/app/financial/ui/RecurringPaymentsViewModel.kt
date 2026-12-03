@@ -18,6 +18,7 @@ data class RecurringPaymentsUiState(
     val etags: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
     val isSubmitting: Boolean = false,
+    val frequencies: List<mx.nexum.app.financial.data.dto.FrequencyDto> = emptyList(),
     val successCount: Int = 0,
     val errorMessage: String? = null,
     val conflictMessage: String? = null
@@ -92,7 +93,8 @@ class RecurringPaymentsViewModel(
             }
         ) {
             setState { copy(isLoading = true, errorMessage = null) }
-            when (val result = financialRepository.getRecurringPaymentsOleada2()) {
+            (runCatching { financialRepository.getFrequencies() }.getOrNull() as? AuthResult.Success)?.let { r -> setState { copy(frequencies = r.data) } }
+            when (val result = financialRepository.getAllRecurringPaymentsOleada2()) {
                 is AuthResult.Success -> {
                     setState {
                         copy(
@@ -148,6 +150,7 @@ class RecurringPaymentsViewModel(
                         is AuthResult.Success -> {
                             pendingKeys.remove(signature)
                             setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.RECURRING, "recurring")
                             emitEffect(RecurringPaymentsEffect.ShowToast("Pago recurrente creado."))
                             loadPayments()
                         }
@@ -194,6 +197,7 @@ class RecurringPaymentsViewModel(
         when (val result = financialRepository.updateRecurringPaymentOleada2(paymentId, ifMatch, request)) {
             is AuthResult.Success -> {
                 setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.RECURRING, "recurring")
                 emitEffect(RecurringPaymentsEffect.ShowToast("Pago recurrente actualizado."))
                 loadPayments()
             }
@@ -239,6 +243,7 @@ class RecurringPaymentsViewModel(
                     pendingKeys.remove(signature)
                     setState { copy(isSubmitting = false, successCount = successCount + 1) }
                     emitEffect(RecurringPaymentsEffect.ShowToast("Pago registrado en tus movimientos."))
+                    FinancialMutationBus.publish(MutationKind.RECURRING_PAYMENT, "recurring")
                     loadPayments()
                 }
                 is AuthResult.Failure -> {
@@ -260,6 +265,7 @@ class RecurringPaymentsViewModel(
             when (val result = financialRepository.deleteRecurringPaymentOleada2(paymentId)) {
                 is AuthResult.Success -> {
                     setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.RECURRING, "recurring")
                     emitEffect(RecurringPaymentsEffect.ShowToast("Programación desactivada."))
                     loadPayments()
                 }

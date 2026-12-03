@@ -105,6 +105,8 @@ class GatedFinancialRepository(
         guarded { delegate.getGoals(status, page, limit) }
     override suspend fun createGoal(request: CreateGoalRequest): AuthResult<CreateGoalResponse> =
         guarded { delegate.createGoal(request) }
+    override suspend fun getGoalDetailOleada2(goalId: String): AuthResult<GoalOleada2Dto> =
+        guarded { delegate.getGoalDetailOleada2(goalId) }
     override suspend fun getGoalDetail(goalId: String): AuthResult<GoalDto> =
         guarded { delegate.getGoalDetail(goalId) }
     override suspend fun updateGoal(
@@ -114,8 +116,19 @@ class GatedFinancialRepository(
     ): AuthResult<GoalOleada2Dto> = guarded { delegate.updateGoal(goalId, patch, ifMatch) }
     override suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse> =
         guarded { delegate.getOnboardingStatus() }
-    override suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse> =
-        guarded { delegate.completeOnboarding(limitedMode) }
+    override suspend fun completeOnboarding(
+        completedSteps: List<String>,
+        microphone: Boolean?,
+        notifications: Boolean?,
+        configured: Boolean?
+    ): AuthResult<OnboardingStatusResponse> =
+        guarded { delegate.completeOnboarding(completedSteps, microphone, notifications, configured) }
+    override suspend fun recordConsentDecision(
+        noticeVersion: String,
+        purpose: String,
+        granted: Boolean
+    ): AuthResult<mx.nexum.app.financial.data.dto.ConsentItemDto> =
+        guarded { delegate.recordConsentDecision(noticeVersion, purpose, granted) }
 
     override suspend fun deleteAccount(currentPassword: String): AuthResult<DeleteAccountResponse> =
         guarded { delegate.deleteAccount(currentPassword) }
@@ -129,14 +142,24 @@ class GatedFinancialRepository(
         guarded { delegate.getMovementsOleada2(limit, cursor, type, from, to) }
     override suspend fun updateIncomeExact(amount: String, frequency: String): AuthResult<IncomeDto> =
         guarded { delegate.updateIncomeExact(amount, frequency) }
-    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?): AuthResult<MovementsPage> =
-        guarded { delegate.getMovementsPage(limit, cursor, type) }
+    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?, from: String?, to: String?): AuthResult<MovementsPage> =
+        guarded { delegate.getMovementsPage(limit, cursor, type, from, to) }
+    override suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
+        guarded { delegate.getMovementDetailOleada2(movementId) }
+    override suspend fun updateMovementOleada2(
+        movementId: String,
+        ifMatch: String,
+        patch: mx.nexum.app.financial.data.dto.MovementPatchRequest
+    ): AuthResult<mx.nexum.app.financial.data.dto.MovementOleada2Dto> =
+        guarded { delegate.updateMovementOleada2(movementId, ifMatch, patch) }
     override suspend fun createMovementOleada2(
         request: CreateMovementOleada2Request,
         idempotencyKey: String?
     ): AuthResult<MovementOleada2Dto> = guarded { delegate.createMovementOleada2(request, idempotencyKey) }
     override suspend fun deleteMovementOleada2(movementId: String): AuthResult<Unit> =
         guarded { delegate.deleteMovementOleada2(movementId) }
+    override suspend fun getAllRecurringPaymentsOleada2(active: Boolean?, type: String?) =
+        guarded { delegate.getAllRecurringPaymentsOleada2(active, type) }
     override suspend fun getRecurringPaymentsOleada2(
         limit: Int?,
         cursor: String?,

@@ -1,6 +1,7 @@
 package mx.nexum.app.financial.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -141,6 +142,26 @@ fun MovementsScreen(
                     )
                 }
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            var fromInput by remember(state.fromDate) { mutableStateOf(state.fromDate) }
+            var toInput by remember(state.toDate) { mutableStateOf(state.toDate) }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedTextField(
+                    value = fromInput, onValueChange = { fromInput = it.take(10) },
+                    label = { Text("Desde AAAA-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f)
+                )
+                OutlinedTextField(
+                    value = toInput, onValueChange = { toInput = it.take(10) },
+                    label = { Text("Hasta AAAA-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f)
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { onIntent(MovementsListIntent.RangeChanged(fromInput.trim(), toInput.trim())) }) { Text("Aplicar rango") }
+                if (state.fromDate.isNotBlank() || state.toDate.isNotBlank()) {
+                    TextButton(onClick = { fromInput = ""; toInput = ""; onIntent(MovementsListIntent.RangeChanged("", "")) }) { Text("Quitar rango") }
+                }
+            }
+            state.rangeError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             Spacer(modifier = Modifier.height(12.dp))
 
             state.errorMessage?.let { err ->
@@ -181,7 +202,8 @@ fun MovementsScreen(
                         items(dayMovements, key = { it.id }) { movement ->
                             MovementItemCard(
                                 movement = movement,
-                                onDelete = { pendingDelete = movement }
+                                onDelete = { pendingDelete = movement },
+                                onOpen = { onIntent(MovementsListIntent.OpenDetail(movement.id)) }
                             )
                         }
                     }
@@ -230,6 +252,56 @@ fun MovementsScreen(
                 },
                 dismissButton = {
                     TextButton(enabled = !state.isSaving, onClick = { pendingDelete = null }) { Text("Cancelar") }
+                }
+            )
+        }
+
+        state.detail?.let { detail ->
+            var editing by remember(detail.id) { mutableStateOf(false) }
+            var descInput by remember(detail.id, detail.version) { mutableStateOf(detail.description) }
+            var catInput by remember(detail.id, detail.version) { mutableStateOf(detail.categoryId) }
+            var dateInput by remember(detail.id, detail.version) { mutableStateOf(detail.occurredAt.take(10)) }
+            val editableCats = state.categories.filter { it.type == null || it.type.equals(detail.type, ignoreCase = true) }
+            NexumCloseOnSuccess(state.successCount) { editing = false }
+            AlertDialog(
+                onDismissRequest = { if (!state.isSaving) onIntent(MovementsListIntent.CloseDetail) },
+                title = { Text(if (editing) "Editar movimiento" else "Detalle del movimiento", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Tipo: ${detail.type} · Monto: ${detail.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: detail.amount} ${detail.currency}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Versión ${detail.version}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        if (!editing) {
+                            Text(detail.description, style = MaterialTheme.typography.titleSmall)
+                            Text("${CategoryLabelFormatter.format(detail.categoryId)} • ${detail.occurredAt}", style = MaterialTheme.typography.bodySmall)
+                            if (detail.recurringPaymentId != null) Text("Generado por un pago recurrente.", style = MaterialTheme.typography.bodySmall)
+                            if (detail.contributionId != null) Text("Generado por una aportación a metas.", style = MaterialTheme.typography.bodySmall)
+                        } else {
+                            Text("El monto, la moneda y el tipo no se pueden editar.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            OutlinedTextField(value = descInput, onValueChange = { descInput = it }, label = { Text("Descripción") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            OutlinedTextField(value = dateInput, onValueChange = { dateInput = it.take(10) }, label = { Text("Fecha AAAA-MM-DD") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                                editableCats.forEach { cat ->
+                                    FilterChip(selected = catInput == cat.id, onClick = { catInput = cat.id }, label = { Text(cat.name, style = MaterialTheme.typography.labelSmall) })
+                                }
+                            }
+                        }
+                        if (state.detailLoading) Text("Cargando versión vigente…", style = MaterialTheme.typography.bodySmall)
+                        state.editConflict?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        state.detailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    if (!editing) {
+                        Button(enabled = !state.detailLoading && state.detailEtag != null, onClick = { editing = true }) { Text("Editar") }
+                    } else {
+                        Button(
+                            enabled = !state.isSaving,
+                            onClick = { onIntent(MovementsListIntent.EditMovement(catInput, descInput, dateInput)) }
+                        ) { Text(if (state.isSaving) "Guardando…" else "Guardar cambios") }
+                    }
+                },
+                dismissButton = {
+                    TextButton(enabled = !state.isSaving, onClick = { onIntent(MovementsListIntent.CloseDetail) }) { Text("Cerrar") }
                 }
             )
         }
@@ -401,7 +473,8 @@ private fun movementIcon(type: String): ImageVector = when (type.lowercase()) {
 @Composable
 private fun MovementItemCard(
     movement: MovementOleada2Dto,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onOpen: () -> Unit = {}
 ) {
     val style = when (movement.type.lowercase()) {
         "income" -> MovementAmountStyle(MaterialTheme.colorScheme.tertiary, "+")
@@ -409,8 +482,8 @@ private fun MovementItemCard(
         "saving" -> MovementAmountStyle(MaterialTheme.colorScheme.secondary, "")
         else -> MovementAmountStyle(MaterialTheme.colorScheme.onSurfaceVariant, "")
     }
-    val amountText = movement.amount.toDoubleOrNull()?.let { formatMoney(it) } ?: "$${movement.amount}"
-    SkeuomorphicCard(accentColor = style.accent) {
+    val amountText = movement.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: "$${movement.amount}"
+    SkeuomorphicCard(accentColor = style.accent, onClick = onOpen) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically

@@ -95,7 +95,7 @@ class U440RegisterFixContractTest {
     fun terminosMuestranTextoCompletoYNoRecortan() {
         val screen = authUi("RegisterScreen.kt")
 
-        assertTrue(screen.contains("text = \"Ver Términos y Condiciones en la web\""))
+        assertTrue(screen.contains("text = \"Ver Términos y Condiciones en la web (información complementaria)\""))
         assertTrue(screen.contains("softWrap = true"))
         assertTrue(screen.contains("Column(modifier = Modifier.weight(1f).padding(top = 4.dp))"))
         assertTrue(screen.contains("defaultMinSize(minHeight = 32.dp)"))

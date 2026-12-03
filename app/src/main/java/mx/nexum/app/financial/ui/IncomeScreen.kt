@@ -40,6 +40,20 @@ fun IncomeScreen(
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
         )
+        NexumFrequencyChips(
+            catalog = state.frequencies,
+            selected = state.frequency,
+            onSelect = { onIntent(IncomeIntent.FrequencyChanged(it)) },
+            enabled = !state.isLoading,
+            modifier = Modifier.fillMaxWidth()
+        )
+        FrequencySupport.monthlyEquivalent(state.amount, state.frequency)?.let { eq ->
+            androidx.compose.material3.Text(
+                text = "Equivalente mensual estimado: ${mx.nexum.app.core.ui.formatMoney(eq)} (monto ${state.amount} · ${state.frequency})",
+                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                color = androidx.compose.material3.MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
         state.errorMessage?.let { error ->
             NexumNotice(text = error, color = androidx.compose.material3.MaterialTheme.colorScheme.error)
         }

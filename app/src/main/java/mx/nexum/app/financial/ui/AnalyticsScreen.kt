@@ -113,22 +113,15 @@ fun AnalyticsScreen(
             }
             Spacer(modifier = Modifier.height(16.dp))
 
-            state.errorMessage?.let { err ->
-                NexumErrorState(
-                    message = err,
-                    modifier = Modifier.padding(bottom = 12.dp),
-                    onRetry = { onIntent(AnalyticsIntent.LoadAnalytics) }
-                )
-            }
             if (state.isLoading) {
                 NexumLoading(label = "Cargando analítica…")
-            } else if (state.errorMessage != null && state.categories.isEmpty() && state.recommendations.isEmpty()) {
-                // El error ya se muestra arriba; no se pintan ceros ni datos inventados.
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    item { SavingsStreakBlock(state) }
+                    item { InsightsBlock(state) }
                     if (state.categories.isNotEmpty()) {
                         item {
                             CategoryBarChartCard(
@@ -147,7 +140,9 @@ fun AnalyticsScreen(
                         )
                     }
 
-                    if (state.categories.isEmpty()) {
+                    if (state.categoriesError != null) {
+                        item { BlockError("No se pudo cargar la distribución de gastos.", state.categoriesError) { onIntent(AnalyticsIntent.LoadAnalytics) } }
+                    } else if (state.categories.isEmpty()) {
                         item {
                             Text(
                                 text = "Sin egresos registrados en este periodo.",
@@ -161,17 +156,21 @@ fun AnalyticsScreen(
                         }
                     }
 
-                    // AI Financial Recommendations
+                    item { PatternsBlock(state) { onIntent(AnalyticsIntent.LoadAnalytics) } }
+
+                    // Recomendaciones del servidor (no se generan en el dispositivo)
                     item {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Recomendaciones Financieras IA",
+                            text = "Recomendaciones financieras",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
 
-                    if (state.recommendations.isEmpty()) {
+                    if (state.recommendationsError != null) {
+                        item { BlockError("No se pudieron cargar las recomendaciones.", state.recommendationsError) { onIntent(AnalyticsIntent.LoadAnalytics) } }
+                    } else if (state.recommendations.isEmpty()) {
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -558,5 +557,69 @@ private fun recentPeriods(current: String): List<String> {
 private fun AnalyticsPreview() {
     NexumTheme {
         AnalyticsScreen(state = AnalyticsUiState(), onIntent = {})
+    }
+}
+
+@Composable
+private fun BlockError(title: String, detail: String?, onRetry: () -> Unit) {
+    NexumErrorState(message = if (detail.isNullOrBlank()) title else "$title $detail", onRetry = onRetry)
+}
+
+@Composable
+private fun SavingsStreakBlock(state: AnalyticsUiState) {
+    SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text("Racha de ahorro", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            val streak = state.savingsStreak
+            when {
+                state.streakError != null -> Text("No se pudo consultar tu racha: ${state.streakError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                streak == null -> Text("Sin información de racha.", style = MaterialTheme.typography.bodySmall)
+                else -> Text(
+                    "${streak.days} días consecutivos · al ${streak.asOfDate} (${streak.timezone})",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightsBlock(state: AnalyticsUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Hallazgos del periodo", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+        when {
+            state.insightsError != null -> Text("No se pudieron cargar los hallazgos: ${state.insightsError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            !state.insightsEnoughData -> Text("Aún no hay suficiente historial para generar hallazgos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.insights.isEmpty() -> Text("No hay hallazgos para este periodo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> state.insights.forEach { insight ->
+                SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.primary) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(insight.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(insight.explanation, style = MaterialTheme.typography.bodySmall)
+                        Text("Basado en ${insight.evidenceCount} registros · modelo ${insight.modelVersion}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PatternsBlock(state: AnalyticsUiState, onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Patrones de gasto", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.secondary)
+        when {
+            state.patternsError != null -> BlockError("No se pudieron cargar los patrones.", state.patternsError, onRetry)
+            state.patterns.isEmpty() -> Text("No hay patrones detectados con los datos actuales.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> state.patterns.forEach { p ->
+                SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(CategoryLabelFormatter.format(p.categoryId), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(p.description, style = MaterialTheme.typography.bodySmall)
+                        Text("Muestra: ${p.sampleSize} movimientos · ${p.period}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
     }
 }

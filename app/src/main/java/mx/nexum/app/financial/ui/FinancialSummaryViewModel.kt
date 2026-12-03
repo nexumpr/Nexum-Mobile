@@ -6,7 +6,10 @@ import mx.nexum.app.core.mvi.UiEffect
 import mx.nexum.app.core.mvi.UiIntent
 import mx.nexum.app.core.mvi.UiState
 import mx.nexum.app.financial.data.FinancialRepository
+import mx.nexum.app.financial.data.dto.DashboardResponse
 import mx.nexum.app.financial.data.dto.FinancialSummaryResponse
+import mx.nexum.app.financial.data.dto.GoalOleada2Dto
+import mx.nexum.app.financial.data.dto.toSummaryResponse
 import mx.nexum.app.financial.data.dto.MovementOleada2Dto
 import mx.nexum.app.financial.domain.streak.GetUserStreakUseCase
 import mx.nexum.app.financial.domain.streak.PiggyStage
@@ -16,6 +19,15 @@ data class FinancialSummaryUiState(
     val summary: FinancialSummaryResponse? = null,
     val recentMovements: List<MovementOleada2Dto> = emptyList(),
     val streak: UserStreak? = null,
+    val goals: List<GoalOleada2Dto> = emptyList(),
+    val period: String? = null,
+    val asOf: String? = null,
+    /** Ingreso habitual configurado; distinto de los ingresos reales del periodo. */
+    val configuredIncome: String? = null,
+    val configuredFrequency: String? = null,
+    /** Pagos recurrentes programados: son compromisos futuros, no gastos pagados. */
+    val scheduledPaymentsCount: Int? = null,
+    val scheduledPaymentsTotal: String? = null,
     val isLoading: Boolean = false,
     val streakLoading: Boolean = false,
     val errorMessage: String? = null
@@ -36,12 +48,18 @@ sealed interface FinancialSummaryEffect : UiEffect {
 class FinancialSummaryViewModel(
     private val loadSummaryData: suspend () -> AuthResult<FinancialSummaryResponse>,
     private val getUserStreakUseCase: GetUserStreakUseCase? = null,
-    private val loadRecentMovementsData: (suspend () -> AuthResult<List<MovementOleada2Dto>>)? = null
+    private val loadRecentMovementsData: (suspend () -> AuthResult<List<MovementOleada2Dto>>)? = null,
+    private val loadDashboardData: (suspend () -> AuthResult<DashboardResponse>)? = null,
+    private val loadConfiguredIncome: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.IncomeDto>)? = null,
+    private val loadScheduledPayments: (suspend () -> AuthResult<List<mx.nexum.app.financial.data.dto.RecurringPaymentOleada2Dto>>)? = null
 ) : MviViewModel<FinancialSummaryUiState, FinancialSummaryIntent, FinancialSummaryEffect>(FinancialSummaryUiState()) {
 
     constructor(repository: FinancialRepository) : this(
         loadSummaryData = repository::getFinancialSummary,
-        loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) }
+        loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) },
+        loadDashboardData = { repository.getDashboard() },
+        loadConfiguredIncome = { repository.getIncome() },
+        loadScheduledPayments = { repository.getAllRecurringPaymentsOleada2(active = true) }
     )
 
     constructor(
@@ -50,7 +68,10 @@ class FinancialSummaryViewModel(
     ) : this(
         loadSummaryData = repository::getFinancialSummary,
         getUserStreakUseCase = getUserStreakUseCase,
-        loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) }
+        loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) },
+        loadDashboardData = { repository.getDashboard() },
+        loadConfiguredIncome = { repository.getIncome() },
+        loadScheduledPayments = { repository.getRecurringPaymentsOleada2() }
     )
 
     init {
@@ -77,23 +98,63 @@ class FinancialSummaryViewModel(
             }
         ) {
             setState { copy(isLoading = true, errorMessage = null) }
-            when (val result = loadSummaryData()) {
-                is AuthResult.Success -> {
-                    setState { copy(isLoading = false, summary = result.data) }
+            // una sola respuesta alimenta resumen, metas y movimientos recientes.
+            val dashboard = loadDashboardData?.let { runCatching { it() }.getOrNull() } as? AuthResult.Success
+            if (dashboard != null) {
+                val d = dashboard.data
+                setState {
+                    copy(
+                        isLoading = false,
+                        summary = d.summary.toSummaryResponse(),
+                        goals = d.goals,
+                        recentMovements = d.latestMovements,
+                        period = d.period,
+                        asOf = d.asOf
+                    )
                 }
-                is AuthResult.Failure -> {
-                    setState { copy(isLoading = false, errorMessage = result.error.message) }
-                }
-            }
-
-            loadRecentMovementsData?.let { fetchMovements ->
-                when (val movementsResult = fetchMovements()) {
+            } else {
+                when (val result = loadSummaryData()) {
                     is AuthResult.Success -> {
-                        setState { copy(recentMovements = movementsResult.data) }
+                        setState { copy(isLoading = false, summary = result.data, period = result.data.period, asOf = result.data.asOf) }
                     }
-                    else -> {}
+                    is AuthResult.Failure -> {
+                        setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    }
+                }
+                loadRecentMovementsData?.let { fetchMovements ->
+                    when (val movementsResult = fetchMovements()) {
+                        is AuthResult.Success -> setState { copy(recentMovements = movementsResult.data) }
+                        else -> {}
+                    }
                 }
             }
+            loadConfiguredIncome?.let { fetch ->
+                (runCatching { fetch() }.getOrNull() as? AuthResult.Success)?.let { r ->
+                    setState { copy(configuredIncome = r.data.amount, configuredFrequency = r.data.frequency) }
+                }
+            }
+            loadScheduledPayments?.let { fetch ->
+                (runCatching { fetch() }.getOrNull() as? AuthResult.Success)?.let { r ->
+                    val active = r.data.filter { it.active }
+                    val total = active.fold(java.math.BigDecimal.ZERO) { acc, p -> acc + (p.amount.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO) }
+                    setState { copy(scheduledPaymentsCount = active.size, scheduledPaymentsTotal = total.setScale(2).toPlainString()) }
+                }
+            }
+        }
+    }
+
+    /** Siembra el estado con el resumen sin solicitud adicional; el detalle lo reemplaza al cargar. */
+    fun seedFromBootstrap(summary: mx.nexum.app.financial.data.dto.BootstrapSummaryDto) {
+        if (currentState.summary != null) return
+        setState {
+            copy(
+                summary = FinancialSummaryResponse(
+                    currency = summary.currency, period = summary.period, asOf = summary.asOf,
+                    incomeExact = summary.income, expensesExact = summary.expenses,
+                    savingsExact = summary.savings, netExact = summary.net
+                ),
+                period = summary.period, asOf = summary.asOf
+            )
         }
     }
 

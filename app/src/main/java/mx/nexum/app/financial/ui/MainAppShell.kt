@@ -151,6 +151,7 @@ class FinancialViewModelFactory(
             modelClass.isAssignableFrom(GoalsViewModel::class.java) -> GoalsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(BudgetsViewModel::class.java) -> BudgetsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(IncomeViewModel::class.java) -> IncomeViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(OnboardingViewModel::class.java) -> OnboardingViewModel(financialRepository) as T
             modelClass.isAssignableFrom(ProfileViewModel::class.java) -> ProfileViewModel(financialRepository) as T
             modelClass.isAssignableFrom(PrivacyNoticeViewModel::class.java) -> PrivacyNoticeViewModel(financialRepository) as T
             modelClass.isAssignableFrom(HelpEducationViewModel::class.java) -> HelpEducationViewModel(financialRepository) as T
@@ -281,6 +282,7 @@ fun MainAppShell(
     val notificationsViewModel: NotificationsViewModel = viewModel(factory = factory)
     val remindersViewModel: RemindersViewModel = viewModel(factory = factory)
     val incomeViewModel: IncomeViewModel = viewModel(factory = factory)
+    val onboardingViewModel: OnboardingViewModel = viewModel(factory = factory)
     val profileViewModel: ProfileViewModel = viewModel(factory = factory)
     val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
     val privacyViewModel: PrivacyNoticeViewModel = viewModel(factory = factory)
@@ -405,6 +407,48 @@ fun MainAppShell(
         }
     }
 
+    // arranque autenticado. Siembra el resumen sin tratar un fallo como sesión inválida.
+    var catalogVersion by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(financialRepository, guestDemo) {
+        if (guestDemo || tokenStorage.current() == null) return@LaunchedEffect
+        val boot = runCatching { financialRepository.getBootstrap() }.getOrNull()
+        if (boot is AuthResult.Success) {
+            catalogVersion = boot.data.catalogVersion
+            boot.data.financialSummary?.let { summaryViewModel.seedFromBootstrap(it) }
+        }
+    }
+
+    // onboarding guiado, descartable (no bloquea el acceso).
+    val onboardingState by onboardingViewModel.uiState.collectAsState()
+    LaunchedEffect(onboardingState.loaded, onboardingState.done) {
+        if (!guestDemo && onboardingState.loaded && !onboardingState.done && activeOverlay == null) {
+            activeOverlay = "onboarding"
+        }
+    }
+    LaunchedEffect(onboardingViewModel) {
+        onboardingViewModel.effects.collect { effect ->
+            if (effect is OnboardingEffect.NavigateToHome && activeOverlay == "onboarding") activeOverlay = null
+        }
+    }
+
+    // Propagación centralizada: solo mutaciones confirmadas por el backend; sin polling.
+    LaunchedEffect(Unit) {
+        FinancialMutationBus.events.collect { m ->
+            summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary)
+            when (m.kind) {
+                MutationKind.MOVEMENT, MutationKind.RECURRING_PAYMENT -> {
+                    analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                    budgetsViewModel.loadBudgets()
+                    if (m.source != "movements") movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                    if (m.kind == MutationKind.RECURRING_PAYMENT) recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
+                }
+                MutationKind.INCOME -> analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                MutationKind.CONTRIBUTION, MutationKind.GOAL -> if (m.source != "goals") goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                MutationKind.BUDGETS, MutationKind.RECURRING -> {}
+            }
+        }
+    }
+
     LaunchedEffect(incomeViewModel) {
         incomeViewModel.effects.collect { effect ->
             if (effect is IncomeEffect.ShowToast) {
@@ -434,6 +478,7 @@ fun MainAppShell(
         settingsViewModel.effects.collect { effect ->
             when (effect) {
                 SettingsEffect.NavigateToLogin -> {
+                    FinancialMutationBus.reset()
                     streakStore.clear()
                     exitDemo()
                     onLogout()
@@ -708,6 +753,7 @@ fun MainAppShell(
                         Column(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(1f)) {
                                 when (activeOverlay) {
+                                    "onboarding" -> OnboardingScreen(state = onboardingState, onIntent = onboardingViewModel::onIntent)
                                     "privacy" -> PrivacyNoticeScreen(state = privacyState, onIntent = privacyViewModel::onIntent)
                                     "help" -> HelpEducationScreen(
                                         state = helpState,

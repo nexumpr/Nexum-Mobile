@@ -39,12 +39,18 @@ class V602ContractShapeTest {
             named("updateGoal"),
             named("replaceBudgets"),
             named("updateReminder"),
-            named("updatePreferences"),
-            named("updateNotificationPreferences")
+            named("updatePreferences")
         )
 
         methods.flatten().forEach { method ->
             assertTrue("${method.name} debe tener If-Match", hasHeader(method, "If-Match"))
+        }
+    }
+
+    @Test
+    fun e058NoExigeIfMatchSegunOpenApi() {
+        named("updateNotificationPreferences").forEach { method ->
+            assertFalse("${method.name} no debe enviar If-Match (E058 no lo exige)", hasHeader(method, "If-Match"))
         }
     }
 

@@ -78,7 +78,7 @@ class U442VoiceMovementUiContractTest {
         assertTrue(movements.contains("MovementAmountStyle(MaterialTheme.colorScheme.error, \"-\")"))
         assertTrue(movements.contains("MovementAmountStyle(MaterialTheme.colorScheme.secondary, \"\")"))
         assertTrue(movements.contains("MovementAmountStyle(MaterialTheme.colorScheme.onSurfaceVariant, \"\")"))
-        assertTrue(movements.contains("SkeuomorphicCard(accentColor = style.accent)"))
+        assertTrue(movements.contains("SkeuomorphicCard(accentColor = style.accent, onClick = onOpen)"))
         assertTrue(movements.contains("style.prefix"))
         assertTrue(movements.contains("color = style.accent"))
         assertFalse(movements.contains("if (movement.type == \"income\")"))

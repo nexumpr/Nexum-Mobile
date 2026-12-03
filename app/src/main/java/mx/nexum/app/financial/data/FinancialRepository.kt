@@ -1,6 +1,7 @@
 package mx.nexum.app.financial.data
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.withLock
 import mx.nexum.app.core.network.formatApiErrorDetail
 import mx.nexum.app.core.network.parseApiErrorDetail
 import mx.nexum.app.auth.data.AuthError
@@ -33,6 +34,7 @@ import mx.nexum.app.financial.data.dto.EducationTipDto
 import mx.nexum.app.financial.data.dto.FaqItemDto
 import mx.nexum.app.financial.data.dto.FinancialSummaryOleada3Dto
 import mx.nexum.app.financial.data.dto.FinancialSummaryResponse
+import mx.nexum.app.financial.data.dto.toSummaryResponse
 import mx.nexum.app.financial.data.dto.FrequencyDto
 import mx.nexum.app.financial.data.dto.GoalAllocationDto
 import mx.nexum.app.financial.data.dto.GoalDto
@@ -42,6 +44,7 @@ import mx.nexum.app.financial.data.dto.HealthDto
 import mx.nexum.app.financial.data.dto.IncomeDto
 import mx.nexum.app.financial.data.dto.MovementDto
 import mx.nexum.app.financial.data.dto.MovementOleada2Dto
+import mx.nexum.app.financial.data.dto.MovementPatchRequest
 import mx.nexum.app.financial.data.dto.NotificationDto
 import mx.nexum.app.financial.data.dto.NotificationPreferencesDto
 import mx.nexum.app.financial.data.dto.OnboardingStatusResponse
@@ -58,6 +61,7 @@ import mx.nexum.app.financial.data.dto.PreferencesDto
 import mx.nexum.app.financial.data.dto.PrivacyNoticeDto
 import mx.nexum.app.financial.data.dto.PushDeviceResponse
 import mx.nexum.app.financial.data.dto.PushTokenRegisterRequest
+import mx.nexum.app.financial.data.dto.ConsentPurpose
 import mx.nexum.app.financial.data.dto.RecordConsentRequest
 import mx.nexum.app.financial.data.dto.RecordPaymentRequest
 import mx.nexum.app.financial.data.dto.RecordPaymentResponse
@@ -86,6 +90,9 @@ import java.util.Locale
 import java.util.UUID
 
 data class MovementsPage(val items: List<MovementOleada2Dto>, val nextCursor: String?)
+
+/** E029: detalle de un movimiento con el ETag vigente para el PATCH de E030. */
+data class MovementDetail(val movement: MovementOleada2Dto, val etag: String?)
 
 interface FinancialRepository {
     suspend fun getCategories(locale: String? = null): AuthResult<List<CategoryDto>>
@@ -119,7 +126,12 @@ interface FinancialRepository {
         AuthError(AuthErrorKind.UNKNOWN, "Actualización de meta no disponible en esta implementación.")
     )
     suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse>
-    suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse>
+    suspend fun completeOnboarding(
+        completedSteps: List<String>,
+        microphone: Boolean? = null,
+        notifications: Boolean? = null,
+        configured: Boolean? = null
+    ): AuthResult<OnboardingStatusResponse>
 
     // Oleada 1 Methods (E012, E013, E015, E016, E017, E068, E069, E070, E071)
     suspend fun getUserProfile(): AuthResult<UserProfileDto>
@@ -127,6 +139,9 @@ interface FinancialRepository {
     suspend fun getCurrentPrivacyNotice(locale: String? = null): AuthResult<PrivacyNoticeDto>
     suspend fun getUserConsents(): AuthResult<List<ConsentItemDto>>
     suspend fun recordConsent(noticeVersion: String, idempotencyKey: String? = null): AuthResult<ConsentItemDto>
+    /** E017: decisión explícita por finalidad (privacyNotice, notifications, analytics), con granted true o false. */
+    suspend fun recordConsentDecision(noticeVersion: String, purpose: String, granted: Boolean): AuthResult<ConsentItemDto> =
+        throw UnsupportedOperationException("recordConsentDecision no implementado")
     suspend fun getPreferences(): AuthResult<PreferencesDto>
     suspend fun updatePreferences(language: String?, timezone: String?, ifMatch: String? = null): AuthResult<PreferencesDto>
     suspend fun getFaq(locale: String? = null): AuthResult<List<FaqItemDto>>
@@ -140,16 +155,25 @@ interface FinancialRepository {
         getMovementsOleada2(limit = pageSize)
 
     /** Página de movimientos con cursor real del backend (E027). */
-    suspend fun getMovementsPage(limit: Int? = null, cursor: String? = null, type: String? = null): AuthResult<MovementsPage> =
+    suspend fun getMovementsPage(limit: Int? = null, cursor: String? = null, type: String? = null, from: String? = null, to: String? = null): AuthResult<MovementsPage> =
         when (val result = getMovementsOleada2(limit = limit, cursor = cursor, type = type)) {
             is AuthResult.Success -> AuthResult.Success(MovementsPage(result.data, null))
             is AuthResult.Failure -> AuthResult.Failure(result.error)
         }
 
     suspend fun createMovementOleada2(request: CreateMovementOleada2Request, idempotencyKey: String? = null): AuthResult<MovementOleada2Dto>
+    /** E029 */
+    suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
+        throw UnsupportedOperationException("getMovementDetailOleada2 no implementado")
+    /** E030: PATCH con If-Match; 412 se informa como conflicto sin reintento automático. */
+    suspend fun updateMovementOleada2(movementId: String, ifMatch: String, patch: MovementPatchRequest): AuthResult<MovementOleada2Dto> =
+        throw UnsupportedOperationException("updateMovementOleada2 no implementado")
     suspend fun deleteMovementOleada2(movementId: String): AuthResult<Unit>
 
     suspend fun getRecurringPaymentsOleada2(limit: Int? = null, cursor: String? = null, active: Boolean? = null, type: String? = null): AuthResult<List<RecurringPaymentOleada2Dto>>
+    /** Todas las páginas de E032 (cursor contractual, tope de seguridad de 20 páginas). */
+    suspend fun getAllRecurringPaymentsOleada2(active: Boolean? = null, type: String? = null): AuthResult<List<RecurringPaymentOleada2Dto>> =
+        getRecurringPaymentsOleada2(active = active, type = type)
     suspend fun createRecurringPaymentOleada2(request: CreateRecurringPaymentOleada2Request, idempotencyKey: String? = null): AuthResult<RecurringPaymentOleada2Dto>
     suspend fun updateRecurringPaymentOleada2(recurringPaymentId: String, ifMatch: String, request: UpdateRecurringPaymentOleada2Request): AuthResult<RecurringPaymentOleada2Dto>
     suspend fun deleteRecurringPaymentOleada2(recurringPaymentId: String): AuthResult<Unit>
@@ -163,6 +187,9 @@ interface FinancialRepository {
     suspend fun getFinancialSummaryOleada3(period: String? = null): AuthResult<FinancialSummaryOleada3Dto>
     suspend fun recordRecurringPaymentPaymentOleada3(recurringPaymentId: String, paidAt: String, amount: String, currency: String = "MXN", idempotencyKey: String? = null): AuthResult<MovementOleada2Dto>
     suspend fun deleteGoalOleada3(goalId: String): AuthResult<Unit>
+    /** E040 con el contrato canónico (importes como String decimal). */
+    suspend fun getGoalDetailOleada2(goalId: String): AuthResult<GoalOleada2Dto> =
+        throw UnsupportedOperationException("getGoalDetailOleada2 no implementado")
     suspend fun previewGoalContribution(amount: String, currency: String = "MXN", allocations: List<GoalAllocationDto>): AuthResult<ContributionPreviewResponse>
     suspend fun createGoalContribution(amount: String, currency: String = "MXN", allocations: List<GoalAllocationDto>, occurredAt: String, idempotencyKey: String? = null): AuthResult<ContributionDto>
     suspend fun getGoalContributions(limit: Int? = null, cursor: String? = null, goalId: String? = null, from: String? = null, to: String? = null, status: String? = null): AuthResult<PageOfContributionResponse>
@@ -180,7 +207,8 @@ interface FinancialRepository {
     suspend fun getRecommendations(period: String? = null): AuthResult<PageOfRecommendationResponse>
     suspend fun getSavingsStreak(): AuthResult<SavingsStreakDto>
     suspend fun getNotificationPreferences(): AuthResult<NotificationPreferencesDto>
-    suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest, ifMatch: String? = null): AuthResult<NotificationPreferencesDto>
+    /** E058 reemplaza el conjunto completo y no exige If-Match (OpenAPI y handler); la serialización de escrituras es local. */
+    suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest): AuthResult<NotificationPreferencesDto>
     suspend fun registerPushToken(token: String, deviceLabel: String = "Android", idempotencyKey: String? = null): AuthResult<PushDeviceResponse>
     suspend fun deletePushToken(deviceRegistrationId: String): AuthResult<Unit>
     suspend fun getNotifications(limit: Int? = null, cursor: String? = null, isRead: Boolean? = null, type: String? = null): AuthResult<PageOfNotificationResponse>
@@ -318,7 +346,7 @@ class FinancialRepositoryImpl(
         try {
             val token = tokenStorage.current()?.accessToken ?: ""
             val authHeader = "Bearer $token"
-            val response = api.getBootstrap(authHeader, include)
+            val response = api.getBootstrap(authHeader, null)
             AuthResult.Success(response)
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
@@ -360,59 +388,10 @@ class FinancialRepositoryImpl(
             }
         }
 
+    /** E026 sin reconstrucción local: income, expenses, savings y net se devuelven tal como los calcula el servidor. */
     override suspend fun getFinancialSummary(): AuthResult<FinancialSummaryResponse> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getFinancialSummaryOleada3("Bearer $token", null)
-            var monthlyIncome = response.income.toDoubleOrNull() ?: 0.0
-
-            if (monthlyIncome == 0.0) {
-                runCatching {
-                    val baseIncomeRes = getIncome()
-                    if (baseIncomeRes is AuthResult.Success) {
-                        monthlyIncome = baseIncomeRes.data.amount.toDoubleOrNull() ?: 0.0
-                    }
-                }
-            }
-
-            var totalExpenses = response.expenses.toDoubleOrNull() ?: 0.0
-            var totalSavings = response.savings.toDoubleOrNull() ?: 0.0
-            var totalIncome = monthlyIncome
-
-            runCatching {
-                val allMovementsRes = getMovementsOleada2(limit = 100)
-                if (allMovementsRes is AuthResult.Success) {
-                    val movements = allMovementsRes.data
-                    var movExpenses = 0.0
-                    var movIncomes = 0.0
-                    var movSavings = 0.0
-
-                    for (m in movements) {
-                        val amt = m.amount.toDoubleOrNull() ?: 0.0
-                        val t = m.type.lowercase()
-                        when {
-                            t == "expense" || t == "gasto" -> movExpenses += amt
-                            t == "income" || t == "ingreso" -> movIncomes += amt
-                            t == "saving" || t == "ahorro" -> movSavings += amt
-                        }
-                    }
-
-                    if (movExpenses > 0.0) totalExpenses = movExpenses
-                    if (movSavings > 0.0) totalSavings = movSavings
-                    if (movIncomes > 0.0) totalIncome = monthlyIncome + movIncomes
-                }
-            }
-
-            val availableVal = (totalIncome - totalExpenses - totalSavings).coerceAtLeast(0.0)
-
-            val summary = FinancialSummaryResponse(
-                income = totalIncome,
-                fixedExpenses = totalExpenses,
-                variableExpenses = 0.0,
-                savings = totalSavings,
-                available = availableVal
-            )
-            AuthResult.Success(summary)
+            AuthResult.Success(api.getFinancialSummaryOleada3(authHeader(), null).toSummaryResponse())
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -564,7 +543,7 @@ class FinancialRepositoryImpl(
         ) {
             try {
                 val resolved = resolveIfMatch(ifMatch) {
-                    api.getGoalDetail(authHeader(), goalId).etag { it.version }
+                    api.getGoalDetailOleada2(authHeader(), goalId).etag { it.version }
                 } ?: return@withConflictReload missingETag()
                 responseResult(api.updateGoal(authHeader(), resolved, goalId, patch), "Error al actualizar la meta.")
             } catch (error: Throwable) {
@@ -581,13 +560,20 @@ class FinancialRepositoryImpl(
             AuthResult.Failure(error.toFinancialError())
         }
 
-    override suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse> =
+    override suspend fun completeOnboarding(
+        completedSteps: List<String>,
+        microphone: Boolean?,
+        notifications: Boolean?,
+        configured: Boolean?
+    ): AuthResult<OnboardingStatusResponse> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val request = UpdateOnboardingRequest(completed = true, limitedMode = limitedMode)
-            val idempotencyKey = UUID.randomUUID().toString()
-            val response = api.updateOnboardingStatus("Bearer $token", request, idempotencyKey)
-            AuthResult.Success(response)
+            val request = UpdateOnboardingRequest(
+                completedSteps = completedSteps.distinct(),
+                microphone = microphone,
+                notifications = notifications,
+                configured = configured
+            )
+            AuthResult.Success(api.updateOnboardingStatus(authHeader(), request))
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -624,20 +610,30 @@ class FinancialRepositoryImpl(
 
     override suspend fun getUserConsents(): AuthResult<List<ConsentItemDto>> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getUserConsents("Bearer $token")
-            AuthResult.Success(response)
+            val all = mutableListOf<ConsentItemDto>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = api.getUserConsents(authHeader(), limit = 100, cursor = cursor)
+                all += page.items
+                cursor = page.nextCursor?.takeIf { it.isNotBlank() }
+                pages++
+            } while (cursor != null && pages < 20)
+            AuthResult.Success(all.toList())
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
 
     override suspend fun recordConsent(noticeVersion: String, idempotencyKey: String?): AuthResult<ConsentItemDto> =
+        recordConsentDecision(noticeVersion, ConsentPurpose.PRIVACY_NOTICE, true)
+
+    override suspend fun recordConsentDecision(
+        noticeVersion: String,
+        purpose: String,
+        granted: Boolean
+    ): AuthResult<ConsentItemDto> =
         try {
-            val token = tokenStorage.current()?.accessToken ?: ""
-            val request = RecordConsentRequest(noticeVersion, accepted = true)
-            val key = idempotencyKey ?: UUID.randomUUID().toString()
-            val response = api.recordConsent("Bearer $token", request, key)
-            AuthResult.Success(response)
+            AuthResult.Success(api.recordConsent(authHeader(), RecordConsentRequest(noticeVersion, purpose, granted)))
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }
@@ -728,10 +724,44 @@ class FinancialRepositoryImpl(
             AuthResult.Failure(error.toFinancialError())
         }
 
-    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?): AuthResult<MovementsPage> =
+    override suspend fun getAllRecurringPaymentsOleada2(active: Boolean?, type: String?): AuthResult<List<RecurringPaymentOleada2Dto>> =
+        try {
+            val all = mutableListOf<RecurringPaymentOleada2Dto>()
+            var cursor: String? = null
+            var pages = 0
+            do {
+                val page = api.getRecurringPaymentsOleada2(authHeader(), 100, cursor, active, type)
+                all += page.items
+                cursor = page.nextCursor?.takeIf { it.isNotBlank() }
+                pages++
+            } while (cursor != null && pages < 20)
+            AuthResult.Success(all.toList())
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
+        try {
+            val response = api.getMovementDetailOleada2(authHeader(), movementId)
+            when (val result = responseResult(response, "Error al consultar el movimiento.")) {
+                is AuthResult.Success -> AuthResult.Success(MovementDetail(result.data, response.etag { it.version }))
+                is AuthResult.Failure -> AuthResult.Failure(result.error)
+            }
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun updateMovementOleada2(movementId: String, ifMatch: String, patch: MovementPatchRequest): AuthResult<MovementOleada2Dto> =
+        try {
+            responseResult(api.patchMovementOleada2(authHeader(), ifMatch, movementId, patch), "Error al actualizar el movimiento.")
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?, from: String?, to: String?): AuthResult<MovementsPage> =
         try {
             val token = tokenStorage.current()?.accessToken ?: ""
-            val response = api.getMovementsOleada2("Bearer $token", limit, cursor, type, null, null)
+            val response = api.getMovementsOleada2("Bearer $token", limit, cursor, type, from, to)
             AuthResult.Success(MovementsPage(response.items, response.nextCursor))
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
@@ -934,6 +964,13 @@ class FinancialRepositoryImpl(
             AuthResult.Failure(error.toFinancialError())
         }
 
+    override suspend fun getGoalDetailOleada2(goalId: String): AuthResult<GoalOleada2Dto> =
+        try {
+            responseResult(api.getGoalDetailOleada2(authHeader(), goalId), "Error al consultar la meta.")
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
     override suspend fun getGoalContributionDetail(contributionId: String): AuthResult<ContributionDto> =
         try {
             val token = tokenStorage.current()?.accessToken ?: ""
@@ -1091,16 +1128,13 @@ class FinancialRepositoryImpl(
             AuthResult.Failure(error.toFinancialError())
         }
 
-    override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest, ifMatch: String?): AuthResult<NotificationPreferencesDto> =
-        withConflictReload(
-            reload = { getNotificationPreferences() }
-        ) {
+    private val notificationPreferencesWriteLock = kotlinx.coroutines.sync.Mutex()
+
+    override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest): AuthResult<NotificationPreferencesDto> =
+        notificationPreferencesWriteLock.withLock {
             try {
-                val resolved = resolveIfMatch(ifMatch) {
-                    api.getNotificationPreferences(authHeader()).etag { it.version }
-                } ?: return@withConflictReload missingETag()
                 responseResult(
-                    api.updateNotificationPreferences(authHeader(), resolved, request),
+                    api.updateNotificationPreferences(authHeader(), request),
                     "Error al actualizar preferencias de notificación."
                 )
             } catch (error: Throwable) {

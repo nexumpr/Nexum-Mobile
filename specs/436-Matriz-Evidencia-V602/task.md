@@ -34,5 +34,8 @@ deployment: none
 - `.\gradlew.bat lintDebug`
 - `git diff --check`
 
+## Paso 4B
+- Matriz actualizada a v3.0 con niveles de validación reales; ver `memoria.md`.
+
 ## Cierre
 - Sin commit, push, merge ni despliegue.

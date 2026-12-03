@@ -60,7 +60,7 @@ class U439UiRefinementContractTest {
 
         assertTrue(home.contains("maxLines = 2"))
         assertTrue(home.contains("overflow = TextOverflow.Clip"))
-        assertTrue(home.contains("text = \"SALDO LÍQUIDO\""))
+        assertTrue(home.contains("text = \"SALDO NETO DEL PERIODO\""))
         assertTrue(home.contains("text = title"))
         assertTrue(home.contains("labelSmall.copy(fontWeight = FontWeight.Bold)"))
         assertFalse(home.contains("\"V6\""))

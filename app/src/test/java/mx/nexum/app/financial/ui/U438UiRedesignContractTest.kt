@@ -51,7 +51,7 @@ class U438UiRedesignContractTest {
         assertTrue(home.contains("Hola, ${'$'}{displayName.ifBlank { \"Usuario\" }}"))
         assertTrue(home.contains("maxLines = 2"))
         assertTrue(home.contains("overflow = TextOverflow.Clip"))
-        assertTrue(home.contains("text = \"SALDO LÍQUIDO\""))
+        assertTrue(home.contains("text = \"SALDO NETO DEL PERIODO\""))
         assertTrue(home.contains("verticalScroll(rememberScrollState())"))
         assertFalse(home.contains("\"V6\""))
         assertFalse(home.contains("Registrar por voz"))
@@ -71,7 +71,7 @@ class U438UiRedesignContractTest {
         assertTrue(analytics.contains("AnalyticsIntent.PeriodChanged(period)"))
         assertTrue(analytics.contains("recentPeriods(state.period)"))
         assertTrue(analytics.contains("Distribución de Gastos por Categoría"))
-        assertTrue(analytics.contains("Recomendaciones Financieras IA"))
+        assertTrue(analytics.contains("Recomendaciones financieras"))
         assertFalse(analytics.contains("E053"))
         assertFalse(analytics.contains("E055"))
     }

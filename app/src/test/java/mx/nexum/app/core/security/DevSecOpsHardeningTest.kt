@@ -165,7 +165,17 @@ class DevSecOpsHardeningTest {
         val matrix = read("specs/436-Matriz-Evidencia-V602/matriz_evidencia_E001_E075.md")
         val rows = Regex("""^\| E\d{3} \|""", RegexOption.MULTILINE).findAll(matrix).count()
         assertEquals(75, rows)
-        assertTrue(matrix.contains("IMPLEMENTADO LOCAL · SIN UI"))
         assertFalse(matrix.contains("DOCUMENTADO · SIN CÓDIGO"))
+        val levels = setOf("HTTP_LOCAL", "VM_LOCAL", "UNITARIO_LOCAL", "SOLO_RUTA_METODO")
+        val testSources = File(projectRoot, "app/src/test").walkTopDown().filter { it.extension == "kt" }.map { it.nameWithoutExtension }.toSet()
+        Regex("""^\| (E\d{3}) \|.*$""", RegexOption.MULTILINE).findAll(matrix).forEach { row ->
+            val cells = row.value.trim().trim('|').split("|").map { it.trim() }
+            val level = cells[7]
+            assertTrue("${cells[0]}: nivel inválido '$level'", level in levels || level.contains("PASS_PRODUCTIVO"))
+            if (level == "HTTP_LOCAL") {
+                val named = Regex("""[A-Z][A-Za-z0-9]+Test""").findAll(cells[6]).map { it.value }.toList()
+                assertTrue("${cells[0]}: una fila HTTP_LOCAL debe nombrar una clase de prueba existente", named.any { it in testSources })
+            }
+        }
     }
 }

@@ -21,6 +21,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -136,14 +138,20 @@ private fun NotificationPreferencesCard(
         email: Boolean = prefs.emailEnabled,
         reminders: Boolean = prefs.reminderEnabled,
         budget: Boolean = prefs.budgetAlerts,
-        goals: Boolean = prefs.goalUpdates
+        goals: Boolean = prefs.goalUpdates,
+        recurring: Boolean = prefs.recurringReminders,
+        streak: Boolean = prefs.streakReminders,
+        quiet: mx.nexum.app.financial.data.dto.QuietHours? = null
     ) = onIntent(
         NotificationsIntent.UpdatePreferences(
             pushEnabled = push,
             emailEnabled = email,
             reminderEnabled = reminders,
             budgetAlerts = budget,
-            goalUpdates = goals
+            goalUpdates = goals,
+            recurringReminders = recurring,
+            streakReminders = streak,
+            quietHours = quiet
         )
     )
     NexumCard {
@@ -154,6 +162,48 @@ private fun NotificationPreferencesCard(
             PreferenceSwitch("Recordatorios", prefs.reminderEnabled, !state.isLoading) { update(reminders = it) }
             PreferenceSwitch("Alertas de presupuesto", prefs.budgetAlerts, !state.isLoading) { update(budget = it) }
             PreferenceSwitch("Avances de metas", prefs.goalUpdates, !state.isLoading) { update(goals = it) }
+            PreferenceSwitch("Recordatorios de pagos recurrentes", prefs.recurringReminders, !state.isLoading) { update(recurring = it) }
+            PreferenceSwitch("Recordatorios de racha", prefs.streakReminders, !state.isLoading) { update(streak = it) }
+            val quiet = prefs.quietHours
+            PreferenceSwitch("Horario silencioso", quiet?.enabled == true, !state.isLoading) { enabled ->
+                update(quiet = mx.nexum.app.financial.data.dto.QuietHours(enabled, quiet?.start ?: "22:00", quiet?.end ?: "07:00"))
+            }
+            if (quiet?.enabled == true) {
+                var start by androidx.compose.runtime.remember(quiet.start) { androidx.compose.runtime.mutableStateOf(quiet.start ?: "22:00") }
+                var timeError by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
+                var end by androidx.compose.runtime.remember(quiet.end) { androidx.compose.runtime.mutableStateOf(quiet.end ?: "07:00") }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.OutlinedTextField(
+                        value = start, onValueChange = { start = it.take(5) }, label = { Text("Inicio HH:mm") },
+                        singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = end, onValueChange = { end = it.take(5) }, label = { Text("Fin HH:mm") },
+                        singleLine = true, modifier = Modifier.weight(1f)
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        val hhmm = Regex("^([01][0-9]|2[0-3]):[0-5][0-9]\$")
+                        if (hhmm.matches(start.trim()) && hhmm.matches(end.trim())) {
+                            update(quiet = mx.nexum.app.financial.data.dto.QuietHours(true, start.trim(), end.trim()))
+                        } else {
+                            timeError = "Usa el formato HH:mm (por ejemplo 22:00)."
+                        }
+                    },
+                    enabled = !state.isLoading
+                ) { Text("Guardar horario") }
+            }
+            Text(
+                "Zona horaria: ${prefs.timeZone ?: "America/Mexico_City"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "Estas preferencias son independientes del permiso de notificaciones de Android.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
             state.conflictMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
         }
     }

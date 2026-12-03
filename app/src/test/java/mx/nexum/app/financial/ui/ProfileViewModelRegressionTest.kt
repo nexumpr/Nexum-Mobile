@@ -75,7 +75,7 @@ class ProfileViewModelRegressionTest {
         override suspend fun createGoal(request: CreateGoalRequest): AuthResult<CreateGoalResponse> = throw NotImplementedError()
         override suspend fun getGoalDetail(goalId: String): AuthResult<GoalDto> = throw NotImplementedError()
         override suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse> = throw NotImplementedError()
-        override suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse> = throw NotImplementedError()
+        override suspend fun completeOnboarding(completedSteps: List<String>, microphone: Boolean?, notifications: Boolean?, configured: Boolean?): AuthResult<OnboardingStatusResponse> = throw NotImplementedError()
         override suspend fun getUserProfile(): AuthResult<UserProfileDto> = profile
         override suspend fun updateProfile(displayName: String, ifMatch: String?): AuthResult<UserProfileDto> = throw NotImplementedError()
         override suspend fun getCurrentPrivacyNotice(locale: String?): AuthResult<PrivacyNoticeDto> = throw NotImplementedError()
@@ -117,7 +117,7 @@ class ProfileViewModelRegressionTest {
         override suspend fun getRecommendations(period: String?): AuthResult<PageOfRecommendationResponse> = throw NotImplementedError()
         override suspend fun getSavingsStreak(): AuthResult<SavingsStreakDto> = throw NotImplementedError()
         override suspend fun getNotificationPreferences(): AuthResult<NotificationPreferencesDto> = throw NotImplementedError()
-        override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest, ifMatch: String?): AuthResult<NotificationPreferencesDto> = throw NotImplementedError()
+        override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest): AuthResult<NotificationPreferencesDto> = throw NotImplementedError()
         override suspend fun registerPushToken(token: String, deviceLabel: String, idempotencyKey: String?): AuthResult<PushDeviceResponse> = throw NotImplementedError()
         override suspend fun deletePushToken(deviceRegistrationId: String): AuthResult<Unit> = throw NotImplementedError()
         override suspend fun getNotifications(limit: Int?, cursor: String?, isRead: Boolean?, type: String?): AuthResult<PageOfNotificationResponse> = throw NotImplementedError()

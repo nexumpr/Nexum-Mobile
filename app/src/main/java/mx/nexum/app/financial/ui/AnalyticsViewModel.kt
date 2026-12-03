@@ -27,6 +27,12 @@ data class AnalyticsUiState(
     val recommendations: List<RecommendationDto> = emptyList(),
     val savingsStreak: SavingsStreakDto? = null,
     val hasEnoughData: Boolean = true,
+    val insightsEnoughData: Boolean = true,
+    val insightsError: String? = null,
+    val categoriesError: String? = null,
+    val patternsError: String? = null,
+    val recommendationsError: String? = null,
+    val streakError: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 ) : UiState
@@ -58,37 +64,46 @@ class AnalyticsViewModel(
         }
     }
 
+    /** Cada consulta captura el periodo; una respuesta de un periodo anterior se descarta. */
+    private var generation = 0
+
     fun loadAnalytics() {
         isLoaded = true
+        val gen = ++generation
+        val period = currentState.period
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null) }
 
-            val insightsRes = financialRepository.getInsights(currentState.period)
-            val categoriesRes = financialRepository.getCategoryAnalytics(currentState.period)
-            val patternsRes = financialRepository.getSpendingPatterns(currentState.period)
-            val recsRes = financialRepository.getRecommendations(currentState.period)
+            val insightsRes = financialRepository.getInsights(period)
+            val categoriesRes = financialRepository.getCategoryAnalytics(period)
+            val patternsRes = financialRepository.getSpendingPatterns(period)
+            val recsRes = financialRepository.getRecommendations(period)
             val streakRes = financialRepository.getSavingsStreak()
 
-            val failures = listOf(insightsRes, categoriesRes, patternsRes, recsRes)
-                .filterIsInstance<AuthResult.Failure>()
-            val insights = (insightsRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val categories = (categoriesRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val patterns = (patternsRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val recs = (recsRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val hasEnoughData = (recsRes as? AuthResult.Success)?.data?.hasEnoughData ?: currentState.hasEnoughData
-            val streak = (streakRes as? AuthResult.Success)?.data
+            if (gen != generation || currentState.period != period) return@launch
+
+            fun errorOf(r: AuthResult<*>) = (r as? AuthResult.Failure)?.error?.message
+            val insightsPage = (insightsRes as? AuthResult.Success)?.data
+            val recsPage = (recsRes as? AuthResult.Success)?.data
+            val blockErrors = listOfNotNull(errorOf(insightsRes), errorOf(categoriesRes), errorOf(patternsRes), errorOf(recsRes), errorOf(streakRes))
 
             // Solo información del servidor: un fallo no se presenta como datos en cero.
             setState {
                 copy(
                     isLoading = false,
-                    insights = insights,
-                    categories = categories,
-                    patterns = patterns,
-                    recommendations = recs,
-                    hasEnoughData = hasEnoughData,
-                    savingsStreak = streak,
-                    errorMessage = failures.firstOrNull()?.error?.message
+                    insights = insightsPage?.items ?: emptyList(),
+                    categories = (categoriesRes as? AuthResult.Success)?.data?.items ?: emptyList(),
+                    patterns = (patternsRes as? AuthResult.Success)?.data?.items ?: emptyList(),
+                    recommendations = recsPage?.items ?: emptyList(),
+                    hasEnoughData = recsPage?.hasEnoughData ?: hasEnoughData,
+                    insightsEnoughData = insightsPage?.enoughData ?: insightsEnoughData,
+                    savingsStreak = (streakRes as? AuthResult.Success)?.data,
+                    insightsError = errorOf(insightsRes),
+                    categoriesError = errorOf(categoriesRes),
+                    patternsError = errorOf(patternsRes),
+                    recommendationsError = errorOf(recsRes),
+                    streakError = errorOf(streakRes),
+                    errorMessage = blockErrors.firstOrNull()
                 )
             }
         }

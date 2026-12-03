@@ -44,8 +44,8 @@ class V602UiPropagationTest {
             { _, _, _, _, _, _ -> throw NotImplementedError() }
         var notificationPreferences: () -> AuthResult<NotificationPreferencesDto> =
             { throw NotImplementedError() }
-        var notificationPreferencesUpdate: (UpdateNotificationPreferencesRequest, String?) -> AuthResult<NotificationPreferencesDto> =
-            { _, _ -> throw NotImplementedError() }
+        var notificationPreferencesUpdate: (UpdateNotificationPreferencesRequest) -> AuthResult<NotificationPreferencesDto> =
+            { _ -> throw NotImplementedError() }
         var notifications: (Int?, String?, Boolean?, String?) -> AuthResult<PageOfNotificationResponse> =
             { _, _, _, _ -> throw NotImplementedError() }
         var markAllAccepted: () -> AuthResult<AcceptedDto> =
@@ -83,7 +83,7 @@ class V602UiPropagationTest {
         override suspend fun getGoalDetail(goalId: String): AuthResult<GoalDto> = throw NotImplementedError()
         override suspend fun updateGoal(goalId: String, patch: GoalPatch, ifMatch: String?): AuthResult<GoalOleada2Dto> = throw NotImplementedError()
         override suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse> = throw NotImplementedError()
-        override suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse> = throw NotImplementedError()
+        override suspend fun completeOnboarding(completedSteps: List<String>, microphone: Boolean?, notifications: Boolean?, configured: Boolean?): AuthResult<OnboardingStatusResponse> = throw NotImplementedError()
         override suspend fun getUserProfile(): AuthResult<UserProfileDto> = profile()
         override suspend fun updateProfile(displayName: String, ifMatch: String?): AuthResult<UserProfileDto> = profileUpdate(displayName, ifMatch)
         override suspend fun getCurrentPrivacyNotice(locale: String?): AuthResult<PrivacyNoticeDto> = throw NotImplementedError()
@@ -123,7 +123,7 @@ class V602UiPropagationTest {
         override suspend fun getRecommendations(period: String?): AuthResult<PageOfRecommendationResponse> = throw NotImplementedError()
         override suspend fun getSavingsStreak(): AuthResult<SavingsStreakDto> = throw NotImplementedError()
         override suspend fun getNotificationPreferences(): AuthResult<NotificationPreferencesDto> = notificationPreferences()
-        override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest, ifMatch: String?): AuthResult<NotificationPreferencesDto> = notificationPreferencesUpdate(request, ifMatch)
+        override suspend fun updateNotificationPreferences(request: UpdateNotificationPreferencesRequest): AuthResult<NotificationPreferencesDto> = notificationPreferencesUpdate(request)
         override suspend fun registerPushToken(token: String, deviceLabel: String, idempotencyKey: String?): AuthResult<PushDeviceResponse> = throw NotImplementedError()
         override suspend fun deletePushToken(deviceRegistrationId: String): AuthResult<Unit> = throw NotImplementedError()
         override suspend fun getNotifications(limit: Int?, cursor: String?, isRead: Boolean?, type: String?): AuthResult<PageOfNotificationResponse> = notifications(limit, cursor, isRead, type)
@@ -155,8 +155,8 @@ class V602UiPropagationTest {
         val repository = FakeFinancialRepository()
         val periods = mutableListOf<String?>()
         val cursors = mutableListOf<String?>()
-        var capturedEtag: String? = null
         var capturedBudgets: List<BudgetReplaceItemDto> = emptyList()
+        var capturedEtag: String? = null
         repository.budgetUsage = { AuthResult.Success(PageOfBudgetUsageResponse(emptyList())) }
         repository.budgets = { _, cursor, period ->
             periods.add(period)
@@ -274,9 +274,8 @@ class V602UiPropagationTest {
         var capturedEtag: String? = null
         repository.notificationPreferences = { AuthResult.Success(base) }
         repository.notifications = { _, _, _, _ -> AuthResult.Success(PageOfNotificationResponse(emptyList())) }
-        repository.notificationPreferencesUpdate = { request, ifMatch ->
+        repository.notificationPreferencesUpdate = { request ->
             captured = request
-            capturedEtag = ifMatch
             AuthResult.Success(base.copy(pushEnabled = request.pushEnabled, emailEnabled = request.emailEnabled))
         }
         val viewModel = NotificationsViewModel(repository)
@@ -287,7 +286,6 @@ class V602UiPropagationTest {
         advanceUntilIdle()
 
         val request = requireNotNull(captured)
-        assertEquals("\"v5\"", capturedEtag)
         assertTrue(request.pushEnabled)
         assertFalse(request.emailEnabled)
         assertEquals(base.reminderEnabled, request.reminderEnabled)

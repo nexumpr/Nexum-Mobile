@@ -167,6 +167,7 @@ class BudgetsViewModel(
         when (val result = financialRepository.replaceBudgets(currentState.period, "MXN", budgets, etag)) {
             is AuthResult.Success -> {
                 setState { copy(isSubmitting = false, successMessage = successText, successCount = successCount + 1) }
+                FinancialMutationBus.publish(MutationKind.BUDGETS, "budgets")
                 emitEffect(BudgetsEffect.ShowToast(successText))
                 loadBudgets()
             }
