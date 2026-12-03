@@ -97,7 +97,7 @@ fun FinancialSummaryScreen(
 
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                QuickCard("Por voz", "Dicta y confirma", TablerIcons.Microphone, primary = true, onClick = onOpenVoice, modifier = Modifier.weight(1f))
+                QuickCard("Registrar por voz", "Dicta y confirma", TablerIcons.Microphone, primary = true, onClick = onOpenVoice, modifier = Modifier.weight(1f))
                 QuickCard("Agregar gasto", "Registro manual", TablerIcons.Plus, primary = false, onClick = onAddExpense, modifier = Modifier.weight(1f))
             }
 
@@ -243,7 +243,7 @@ private fun QuickCard(title: String, subtitle: String, icon: ImageVector, primar
     ) {
         androidx.compose.material3.Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
         Column {
-            Text(title, color = fg, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(title, color = fg, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = fg.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }

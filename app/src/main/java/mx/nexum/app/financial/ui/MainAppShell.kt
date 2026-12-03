@@ -544,6 +544,13 @@ fun MainAppShell(
         }
     }
 
+    // Al cerrar la verificación de correo se recarga el perfil para reflejar el estado real del servidor.
+    var previousOverlay by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(activeOverlay) {
+        if (previousOverlay == "confirm_email" && activeOverlay == null) profileViewModel.loadProfile()
+        previousOverlay = activeOverlay
+    }
+
     LaunchedEffect(goalsViewModel) {
         goalsViewModel.effects.collect { effect ->
             if (effect is GoalsEffect.ContributionCommitted) {

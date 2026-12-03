@@ -42,3 +42,6 @@ deployment: none
 
 ## Cierre
 - Sin commit, push, merge ni despliegue.
+
+
+- Paso 6: evidencia parcial desde Android registrada en `evidencia_paso6_android.md`; operaciones PENDIENTE sin marcar como cumplidas.

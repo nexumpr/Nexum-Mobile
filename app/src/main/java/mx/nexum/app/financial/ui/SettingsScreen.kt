@@ -133,11 +133,6 @@ fun SettingsScreen(
                             onCheckedChange = { onIntent(SettingsIntent.ToggleTheme(it)) }
                         )
                     }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    NexumPill(
-                        text = "Entorno: ${state.demoScope.uppercase()}",
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
                     if (state.demoBootstrapEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(

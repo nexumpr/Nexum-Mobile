@@ -59,7 +59,11 @@ class RegisterViewModel(
         if (!response.isSuccessful || body == null || body.version.isBlank()) {
             error("No fue posible cargar el aviso de privacidad vigente.")
         }
-        Triple(body.version, body.title, body.body)
+        Triple(
+            body.version,
+            body.title?.takeIf { it.isNotBlank() } ?: "Aviso de privacidad",
+            (body.body?.takeIf { it.isNotBlank() } ?: body.text).orEmpty()
+        )
     }
 ) : ViewModel() {
 

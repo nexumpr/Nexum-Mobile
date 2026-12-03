@@ -1536,3 +1536,8 @@ Consultar `specs/README.md`, escoger una unidad de arquitectura base y autorizar
 - **Matriz v4.0:** HTTP_LOCAL 43, VM_LOCAL 25, UNITARIO_LOCAL 3, SOLO_RUTA_METODO 2, PASS_PRODUCTIVO 2.
 - **Pendiente real:** pruebas en teléfono físico (Paso 6); revisión visual de Metas/Presupuestos, Perfil y Ajustes contra V6 (solo heredan el sistema de tarjetas y colores); modo oscuro sin captura; E037 sin prueba HTTP nueva más allá de la previa.
 - **Sin cambios en** Nexum-Backend, infraestructura ni prototipo. Sin push ni merge.
+
+
+## Paso 6 (2026-12-03) — pruebas reales desde Android (parcial)
+- Evidencia por operación: `specs/436-Matriz-Evidencia-V602/evidencia_paso6_android.md`. Commits locales `637b8df`, `45fe7a1` y posteriores; sin push.
+- Causa raíz de sesión no persistente: `RefreshRequest.deviceId` enviaba el id de sesión (401). Aviso de privacidad: DTO desalineado con contrato. Pendientes: E004–E007, E014, E016–E019, E021, E029–E031, E054–E055, E059–E060, E070, E072–E073, revisión visual claro/oscuro.

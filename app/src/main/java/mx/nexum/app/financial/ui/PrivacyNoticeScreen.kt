@@ -95,19 +95,20 @@ fun PrivacyNoticeScreen(
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                             NexumIconBadge(icon = TablerIcons.ShieldCheck, tint = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = notice.title,
+                                text = notice.title?.takeIf { it.isNotBlank() } ?: "Aviso de privacidad",
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         Text(
-                            text = "Versión: ${notice.version} • Publicado: ${notice.publishedAt.take(10)}",
+                            text = "Versión: ${notice.version}" + (notice.publishedAt?.takeIf { it.length >= 10 }?.let { " • Vigente desde: ${it.take(10)}" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = notice.body,
+                            text = (notice.body?.takeIf { it.isNotBlank() } ?: notice.text).orEmpty()
+                                .replace("&#10;", "\n").replace("&#13;", "").replace("&amp;", "&").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )

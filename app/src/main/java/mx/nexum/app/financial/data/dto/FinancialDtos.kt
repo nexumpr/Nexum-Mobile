@@ -257,11 +257,15 @@ data class UpdateProfileRequest(
     @SerializedName("displayName") val displayName: String
 )
 
+/** Contrato PrivacyNotice: version, effectiveAt, text, url, content (opcional), requiresAcceptance. */
 data class PrivacyNoticeDto(
     @SerializedName("version") val version: String,
-    @SerializedName("title") val title: String,
-    @SerializedName("body") val body: String,
-    @SerializedName("publishedAt") val publishedAt: String
+    @SerializedName("title") val title: String? = null,
+    @SerializedName(value = "body", alternate = ["content"]) val body: String? = null,
+    @SerializedName(value = "publishedAt", alternate = ["effectiveAt"]) val publishedAt: String? = null,
+    @SerializedName("text") val text: String? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("requiresAcceptance") val requiresAcceptance: Boolean? = null
 )
 
 object ConsentPurpose {

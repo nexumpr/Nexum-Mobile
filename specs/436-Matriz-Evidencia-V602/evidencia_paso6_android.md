@@ -1,0 +1,60 @@
+# Evidencia Paso 6 — pruebas reales desde Android (parcial)
+
+Entorno: Samsung SM-S918B, Android 17 (SDK 37), app `com.nexum.nexum` (debug), backend productivo vía CloudFront, cuenta de pruebas desechable (sin credenciales en este documento). Fecha: 2026-12-02/03.
+Estados: PASS_PRODUCTIVO_DESDE_ANDROID (probado por la UI real en el teléfono), PASS_HTTP_LOCAL, PASS_INSTRUMENTADO, PENDIENTE (no probado aún), BLOQUEADO (impedimento externo), FAIL.
+Este archivo NO sustituye `matriz_evidencia_E001_E075.md` (cuyos tokens valida DevSecOpsHardeningTest); la complementa.
+
+| Operación | Estado | Observación |
+|---|---|---|
+| E001 registro | PASS_PRODUCTIVO_DESDE_ANDROID | Cuenta creada desde el formulario real |
+| E002 login | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E003 refresh | PASS_PRODUCTIVO_DESDE_ANDROID | Corregido: enviaba sessionId como deviceId (401). Tras el arreglo, refresh OK en arranque en frío |
+| E004 logout | PENDIENTE | |
+| E005–E007 recuperar/cambiar contraseña | PENDIENTE | Requieren contraseña/correo del humano |
+| E008 sesiones activas | PASS_PRODUCTIVO_DESDE_ANDROID | Lista 3 sesiones |
+| E009 revocar sesión | PASS_PRODUCTIVO_DESDE_ANDROID | Sesión pasa a "Revocada" |
+| E010 solicitar verificación | PASS_PRODUCTIVO_DESDE_ANDROID | "Solicitud aceptada", correo recibido |
+| E011 confirmar verificación | PASS_PRODUCTIVO_DESDE_ANDROID | Perfil pasa a "Verificado" (tras corregir recarga del perfil) |
+| E012 perfil | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E013 editar perfil | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E014 eliminar cuenta | PENDIENTE | Última operación; requiere confirmación independiente |
+| E015 aviso de privacidad | PASS_PRODUCTIVO_DESDE_ANDROID | Corregido cierre (NPE): el DTO no seguía el contrato (effectiveAt/text/content) |
+| E016–E017 consentimientos | PENDIENTE | Export muestra 2 consentimientos registrados |
+| E018–E019 onboarding | PENDIENTE | |
+| E020 exportación | PASS_PRODUCTIVO_DESDE_ANDROID | 19 movimientos, 2 metas, 2 consentimientos |
+| E021 bootstrap | PENDIENTE | |
+| E022 categorías | PASS_PRODUCTIVO_DESDE_ANDROID | Catálogo usado por los formularios |
+| E023 frecuencias | PASS_PRODUCTIVO_DESDE_ANDROID | Chips de frecuencia del registro |
+| E024–E025 ingreso habitual | PASS_PRODUCTIVO_DESDE_ANDROID | "Ingreso habitual configurado" en Home |
+| E026 resumen | PASS_PRODUCTIVO_DESDE_ANDROID | Saldo cuadra con los movimientos |
+| E027–E028 movimientos crear/listar | PASS_PRODUCTIVO_DESDE_ANDROID | 14 gastos, 1 ingreso, 1 por voz |
+| E029–E031 detalle/editar/eliminar movimiento | PENDIENTE | |
+| E032–E036 recurrentes | PASS_PRODUCTIVO_DESDE_ANDROID (crear/listar) | Editar/eliminar PENDIENTE |
+| E037 registrar pago | PASS_PRODUCTIVO_DESDE_ANDROID | Crea movimiento y actualiza saldo. El backend NO avanzó `nextDueDate` en la lista (observación de backend, sin confirmar causa) |
+| E038–E045 metas crear/listar/aportar/preview/repartida/historial | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E046 detalle de meta | PASS_PRODUCTIVO_DESDE_ANDROID | Diálogo con datos del servidor |
+| E047 reversión | PASS_PRODUCTIVO_DESDE_ANDROID | Saldo de la meta corregido |
+| Editar/eliminar meta | PENDIENTE | |
+| E048–E050 presupuestos crear/listar/consumo | PASS_PRODUCTIVO_DESDE_ANDROID | Comida 154.1 % excedido; total 3,811.50 |
+| E051 dashboard | PASS_PRODUCTIVO_DESDE_ANDROID | Home con racha y mascota |
+| E052 insights | PASS_PRODUCTIVO_DESDE_ANDROID | Hallazgo del servidor "modelo analytics-v1"; texto basado en 1 registro (proyección desactualizada, revisar) |
+| E053 categorías | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E054 patrones / E055 recomendaciones | PENDIENTE | No se observaron en pantalla; falta más historial |
+| E056 racha | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E057–E058 preferencias de notificación | PASS_PRODUCTIVO_DESDE_ANDROID | Lectura y activación de push |
+| E059–E060 FCM registrar/revocar | PENDIENTE | Permiso Android concedido; registro de token no verificado |
+| E061–E063 bandeja | PASS_PRODUCTIVO_DESDE_ANDROID (lista vacía) | Sin notificaciones generadas |
+| E064–E067 recordatorios | PASS_PRODUCTIVO_DESDE_ANDROID (crear/listar, confirmación al eliminar) | Editar y borrar confirmado PENDIENTE |
+| E068 preferencias de usuario | PASS_PRODUCTIVO_DESDE_ANDROID | Guardar perfil/idioma/zona |
+| E069 ayuda/FAQ | PASS_PRODUCTIVO_DESDE_ANDROID | |
+| E070 educación | PENDIENTE | |
+| E071 health live | PASS_HTTP_LOCAL | HTTP 200 al inicio del Paso 6 |
+| E072 health ready / E073 demo / E074 | PENDIENTE | |
+| E075 voz | PASS_PRODUCTIVO_DESDE_ANDROID | Interpretó 250.00 MXN, categoría elegida por la persona, confirmación obligatoria |
+
+## Pruebas automáticas
+- `assembleDebug testDebugUnitTest assembleDebugAndroidTest lintDebug`: exit 0.
+- Instrumentadas seguras (7): PASS_INSTRUMENTADO (Espresso 3.5.1 fallaba en Android 17 con `InputManager.getInstance`; subido a 3.7.0). `V603KeystoreHardwareInstrumentedTest` NO EJECUTADO (contiene `clear` de sesión/credenciales).
+
+## Defectos corregidos
+Sesión no persistía (refresh 401 + sin restauración); cierre en Aviso de Privacidad (DTO ≠ contrato); perfil sin refrescar tras verificar correo; Notificaciones sin scroll; importes inválidos mostrados como 0; enlaces del registro recortados; categorías sin autoselección; reminders con hora elegida; diálogos adaptativos.
