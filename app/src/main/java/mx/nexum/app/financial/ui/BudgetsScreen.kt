@@ -390,9 +390,9 @@ private fun categoryLabel(state: BudgetsUiState, categoryId: String): String =
 
 @Composable
 private fun BudgetTotalCard(items: List<BudgetUsageDto>) {
-    val used = items.sumOf { it.usedAmount.toDoubleOrNull() ?: 0.0 }
-    val limit = items.sumOf { it.limitAmount.toDoubleOrNull() ?: 0.0 }
-    val progress = if (limit > 0) (used / limit).toFloat() else 0f
+    val used = sumExact(items.map { it.usedAmount })
+    val limit = sumExact(items.map { it.limitAmount })
+    val progress = if (used != null && limit != null && limit.signum() > 0) used.divide(limit, 6, java.math.RoundingMode.HALF_UP).toFloat() else 0f
     NexumHeroCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -402,7 +402,7 @@ private fun BudgetTotalCard(items: List<BudgetUsageDto>) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = formatMoney(limit),
+                text = limit?.let(::formatMoney) ?: "—",
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color.White,
                 maxLines = 1,
@@ -412,7 +412,7 @@ private fun BudgetTotalCard(items: List<BudgetUsageDto>) {
             NexumProgressBar(progress = progress, color = Color.White)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Consumido ${formatMoney(used)} · Disponible ${formatMoney((limit - used).coerceAtLeast(0.0))}",
+                text = "Consumido ${used?.let(::formatMoney) ?: "—"} · Disponible ${if (used != null && limit != null) formatMoney((limit - used).max(java.math.BigDecimal.ZERO)) else "—"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.85f)
             )
@@ -427,10 +427,10 @@ private fun BudgetUsageCard(
     onEditBudget: () -> Unit,
     onDeleteBudget: () -> Unit
 ) {
-    val used = usage.usedAmount.toDoubleOrNull() ?: 0.0
-    val limit = usage.limitAmount.toDoubleOrNull() ?: 1.0
-    val isExceeded = used > limit
-    val rawProgress = if (limit > 0) (used / limit).toFloat() else 0f
+    val used = usage.usedAmount.toBigDecimalOrNull()
+    val limit = usage.limitAmount.toBigDecimalOrNull()
+    val isExceeded = used != null && limit != null && used > limit
+    val rawProgress = if (used != null && limit != null && limit.signum() > 0) used.divide(limit, 6, java.math.RoundingMode.HALF_UP).toFloat() else 0f
     val progress = rawProgress.coerceIn(0f, 1f)
     val displayPercent = String.format(java.util.Locale.US, "%.1f", rawProgress * 100)
     val barColor = when {
@@ -463,7 +463,7 @@ private fun BudgetUsageCard(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Presupuesto excedido en ${formatMoney(used - limit)}",
+                            text = "Presupuesto excedido en ${if (used != null && limit != null) formatMoney(used - limit) else "—"}",
                             style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.error
                         )
@@ -487,7 +487,7 @@ private fun BudgetUsageCard(
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = "Consumo: ${formatMoney(used)} de ${formatMoney(limit)}",
+                        text = "Consumo: ${used?.let(::formatMoney) ?: "—"} de ${limit?.let(::formatMoney) ?: "—"}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,

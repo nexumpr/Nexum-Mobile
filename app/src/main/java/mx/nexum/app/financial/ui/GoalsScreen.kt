@@ -332,7 +332,7 @@ fun GoalsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Ahorrado: ${goal.savedAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.savedAmount}")
                         Text("Meta: ${goal.targetAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.targetAmount} · para el ${goal.targetDate.take(10)}")
-                        Text("Estado: ${goal.status} · versión ${goal.version}", style = MaterialTheme.typography.bodySmall)
+                        Text("Estado: ${goal.status}", style = MaterialTheme.typography.bodySmall)
                         if (state.goalDetailLoading) Text("Actualizando…", style = MaterialTheme.typography.bodySmall)
                         state.goalDetailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
@@ -487,9 +487,9 @@ fun GoalsScreen(
 
 @Composable
 private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
-    val saved = goals.sumOf { it.savedAmount.toDoubleOrNull() ?: 0.0 }
-    val target = goals.sumOf { it.targetAmount.toDoubleOrNull() ?: 0.0 }
-    val progress = if (target > 0) (saved / target).toFloat() else 0f
+    val saved = sumExact(goals.map { it.savedAmount })
+    val target = sumExact(goals.map { it.targetAmount })
+    val progress = if (saved != null && target != null && target.signum() > 0) saved.divide(target, 6, java.math.RoundingMode.HALF_UP).toFloat() else 0f
     NexumHeroCard {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
@@ -499,7 +499,7 @@ private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = formatMoney(saved),
+                text = saved?.let(::formatMoney) ?: "—",
                 style = MaterialTheme.typography.headlineMedium,
                 color = Color.White,
                 maxLines = 1,
@@ -509,7 +509,7 @@ private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
             NexumProgressBar(progress = progress, color = Color.White)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}% de ${formatMoney(target)} en ${goals.size} ${if (goals.size == 1) "meta" else "metas"}",
+                text = "${(progress.coerceIn(0f, 1f) * 100).toInt()}% de ${target?.let(::formatMoney) ?: "—"} en ${goals.size} ${if (goals.size == 1) "meta" else "metas"}",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.85f)
             )
@@ -519,9 +519,9 @@ private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
 
 @Composable
 private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit, onOpen: () -> Unit = {}) {
-    val saved = goal.savedAmount.toDoubleOrNull() ?: 0.0
-    val target = goal.targetAmount.toDoubleOrNull() ?: 1.0
-    val rawProgress = if (target > 0) (saved / target).toFloat() else 0f
+    val saved = goal.savedAmount.toBigDecimalOrNull()
+    val target = goal.targetAmount.toBigDecimalOrNull()
+    val rawProgress = if (saved != null && target != null && target.signum() > 0) saved.divide(target, 6, java.math.RoundingMode.HALF_UP).toFloat() else 0f
     val clampedProgress = rawProgress.coerceIn(0f, 1f)
     val displayPercent = (clampedProgress * 100).toInt()
 
@@ -561,12 +561,12 @@ private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdi
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "Ahorro: ${formatMoney(saved)}",
+                    text = "Ahorro: ${saved?.let(::formatMoney) ?: "—"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = "Meta: ${formatMoney(target)}",
+                    text = "Meta: ${target?.let(::formatMoney) ?: "—"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -602,4 +602,11 @@ private fun GoalsPreview() {
             onIntent = {}
         )
     }
+}
+
+/** Suma exacta; null si algún monto es inválido (no se inventa 0). */
+internal fun sumExact(values: List<String>): java.math.BigDecimal? {
+    var total = java.math.BigDecimal.ZERO
+    for (v in values) total = total.add(v.toBigDecimalOrNull() ?: return null)
+    return total
 }

@@ -145,8 +145,10 @@ class FinancialSummaryViewModel(
             loadScheduledPayments?.let { fetch ->
                 (runCatching { fetch() }.getOrNull() as? AuthResult.Success)?.let { r ->
                     val active = r.data.filter { it.active }
-                    val total = active.fold(java.math.BigDecimal.ZERO) { acc, p -> acc + (p.amount.toBigDecimalOrNull() ?: java.math.BigDecimal.ZERO) }
-                    setState { copy(scheduledPaymentsCount = active.size, scheduledPaymentsTotal = total.setScale(2).toPlainString(), scheduledPreview = active.sortedBy { it.nextDueDate }.take(3)) }
+                    val amounts = active.map { it.amount.toBigDecimalOrNull() }
+                    // Un monto inválido deja el total como no disponible (nunca se sustituye por 0).
+                    val total = if (amounts.any { it == null }) null else amounts.filterNotNull().fold(java.math.BigDecimal.ZERO) { acc, v -> acc + v }
+                    setState { copy(scheduledPaymentsCount = active.size, scheduledPaymentsTotal = total?.setScale(2)?.toPlainString(), scheduledPreview = active.sortedBy { it.nextDueDate }.take(3)) }
                 }
             }
             loadCategoryShares?.let { fetch ->

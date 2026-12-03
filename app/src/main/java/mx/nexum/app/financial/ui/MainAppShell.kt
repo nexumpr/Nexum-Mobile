@@ -19,6 +19,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
@@ -731,11 +732,16 @@ fun MainAppShell(
             }
 
             if (activeOverlay != null && activeOverlay != "voice") {
-                Dialog(onDismissRequest = { activeOverlay = null }) {
+                Dialog(
+                    onDismissRequest = { activeOverlay = null },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(650.dp),
+                            .padding(horizontal = 12.dp, vertical = 24.dp)
+                            .fillMaxHeight(0.9f)
+                            .imePadding(),
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface
                     ) {

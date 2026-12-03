@@ -188,7 +188,7 @@ private fun CategoryBarChartCard(
     categories: List<CategoryAnalyticDto>,
     onExpand: () -> Unit = {}
 ) {
-    val maxAmount = categories.maxOfOrNull { it.amount.toDoubleOrNull() ?: 1.0 }?.coerceAtLeast(1.0) ?: 1.0
+    val maxAmount = categories.mapNotNull { it.amount.toBigDecimalOrNull() }.maxOrNull() ?: java.math.BigDecimal.ZERO
 
     SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -217,8 +217,8 @@ private fun CategoryBarChartCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 categories.take(6).forEach { cat ->
-                    val amt = cat.amount.toDoubleOrNull() ?: 0.0
-                    val heightRatio = (amt / maxAmount).toFloat().coerceIn(0.12f, 1.0f)
+                    val amt = cat.amount.toBigDecimalOrNull()
+                    val heightRatio = if (amt != null && maxAmount.signum() > 0 && amt.signum() > 0) amt.divide(maxAmount, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f) else 0f
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -299,7 +299,7 @@ private fun ExpandedBarChartDialog(
     period: String,
     onDismiss: () -> Unit
 ) {
-    val maxAmount = categories.maxOfOrNull { it.amount.toDoubleOrNull() ?: 1.0 }?.coerceAtLeast(1.0) ?: 1.0
+    val maxAmount = categories.mapNotNull { it.amount.toBigDecimalOrNull() }.maxOrNull() ?: java.math.BigDecimal.ZERO
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -332,8 +332,8 @@ private fun ExpandedBarChartDialog(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     categories.forEach { cat ->
-                        val amt = cat.amount.toDoubleOrNull() ?: 0.0
-                        val heightRatio = (amt / maxAmount).toFloat().coerceIn(0.12f, 1.0f)
+                        val amt = cat.amount.toBigDecimalOrNull()
+                        val heightRatio = if (amt != null && maxAmount.signum() > 0 && amt.signum() > 0) amt.divide(maxAmount, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f) else 0f
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,

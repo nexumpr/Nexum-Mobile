@@ -70,14 +70,15 @@ fun RemindersScreen(
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
     var titleInput by remember { mutableStateOf("") }
-    var timeInput by remember { mutableStateOf("09:00") }
+    var timeInput by remember { mutableStateOf("") }
+    var deleting by remember { mutableStateOf<mx.nexum.app.financial.data.dto.ReminderDto?>(null) }
     var frequencyInput by remember { mutableStateOf<String?>(null) }
     var editing by remember { mutableStateOf<mx.nexum.app.financial.data.dto.ReminderDto?>(null) }
     var dueDateInput by remember { mutableStateOf(java.time.LocalDate.now().plusDays(1).toString()) }
     val dateValid = remember(dueDateInput) {
         runCatching { java.time.LocalDate.parse(dueDateInput.trim()) }.isSuccess
     }
-    val timeValid = remember(timeInput) { runCatching { java.time.LocalTime.parse(timeInput.trim()) }.isSuccess }
+    val timeValid = remember(timeInput) { timeInput.isNotBlank() && runCatching { java.time.LocalTime.parse(timeInput.trim()) }.isSuccess }
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -135,7 +136,7 @@ fun RemindersScreen(
                                     )
                                 )
                             },
-                            onDelete = { onIntent(RemindersIntent.DeleteReminder(reminder.id)) },
+                            onDelete = { deleting = reminder },
                             onEdit = { editing = reminder }
                         )
                     }
@@ -152,6 +153,23 @@ fun RemindersScreen(
                 .padding(24.dp)
         ) {
             Icon(TablerIcons.Plus, contentDescription = "Nuevo Recordatorio")
+        }
+        deleting?.let { target ->
+            AlertDialog(
+                onDismissRequest = { deleting = null },
+                title = { Text("Eliminar recordatorio", fontWeight = FontWeight.Bold) },
+                text = { Text("¿Eliminar «${target.title}»? Esta acción no se puede deshacer.") },
+                confirmButton = {
+                    Button(
+                        enabled = !state.isSubmitting,
+                        onClick = {
+                            onIntent(RemindersIntent.DeleteReminder(target.id))
+                            deleting = null
+                        }
+                    ) { Text("Eliminar") }
+                },
+                dismissButton = { TextButton(onClick = { deleting = null }) { Text("Cancelar") } }
+            )
         }
         editing?.let { target ->
             EditReminderDialog(target, state, onDismiss = { editing = null }, onIntent = onIntent)
@@ -176,22 +194,11 @@ fun RemindersScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        OutlinedTextField(
-                            value = dueDateInput,
-                            onValueChange = { dueDateInput = it },
-                            label = { Text("Fecha (AAAA-MM-DD)") },
-                            singleLine = true,
-                            isError = !dateValid,
-                            supportingText = { if (!dateValid) Text("Usa el formato AAAA-MM-DD") },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        OutlinedTextField(
-                            value = timeInput,
-                            onValueChange = { timeInput = it.take(5) },
-                            label = { Text("Hora (HH:mm, ${java.util.TimeZone.getDefault().id})") },
-                            singleLine = true,
-                            isError = !timeValid,
-                            modifier = Modifier.fillMaxWidth()
+                        ReminderDateTimePickers(
+                            date = dueDateInput,
+                            time = timeInput,
+                            onDate = { dueDateInput = it },
+                            onTime = { timeInput = it }
                         )
                         ReminderFrequencyChips(frequencyInput) { frequencyInput = it }
                         state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -357,5 +364,28 @@ private fun EditReminderDialog(
 private fun RemindersPreview() {
     NexumTheme {
         RemindersScreen(state = RemindersUiState(), onIntent = {})
+    }
+}
+
+
+/** Selectores nativos de fecha y hora (sin hora fija arbitraria: la hora la elige la persona). */
+@Composable
+internal fun ReminderDateTimePickers(date: String, time: String, onDate: (String) -> Unit, onTime: (String) -> Unit) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        TextButton(
+            modifier = Modifier.weight(1f),
+            onClick = {
+                val d = runCatching { java.time.LocalDate.parse(date.trim()) }.getOrDefault(java.time.LocalDate.now())
+                android.app.DatePickerDialog(context, { _, y, m, day -> onDate(java.time.LocalDate.of(y, m + 1, day).toString()) }, d.year, d.monthValue - 1, d.dayOfMonth).show()
+            }
+        ) { Text(if (date.isBlank()) "Elegir fecha" else "Fecha: $date") }
+        TextButton(
+            modifier = Modifier.weight(1f),
+            onClick = {
+                val t = runCatching { java.time.LocalTime.parse(time.trim()) }.getOrDefault(java.time.LocalTime.now())
+                android.app.TimePickerDialog(context, { _, h, min -> onTime(java.time.LocalTime.of(h, min).toString()) }, t.hour, t.minute, true).show()
+            }
+        ) { Text(if (time.isBlank()) "Elegir hora" else "Hora: $time") }
     }
 }

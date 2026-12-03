@@ -56,17 +56,15 @@ internal object MovementInputValidator {
         }
     }
 
-    fun validateCategory(categoryId: String, categories: List<CategoryDto>): String? {
+    /** Exige una categoría activa del catálogo real, con identificador exacto y compatible con el tipo (si se indica). */
+    fun validateCategory(categoryId: String, categories: List<CategoryDto>, type: String? = null): String? {
         val trimmed = categoryId.trim()
         if (trimmed.isBlank()) return "Selecciona una categoría del catálogo."
-        if (categories.isNotEmpty() && categories.none { it.id.equals(trimmed, ignoreCase = true) }) {
-            return "Selecciona una categoría del catálogo."
-        }
-        val inactiveMatched = categories.firstOrNull {
-            it.id.equals(trimmed, ignoreCase = true) && !it.isActive
-        }
-        if (inactiveMatched != null) {
-            return "La categoría seleccionada no está activa en el catálogo."
+        if (categories.isEmpty()) return "El catálogo de categorías no está disponible. Reintenta más tarde."
+        val match = categories.firstOrNull { it.id == trimmed } ?: return "Selecciona una categoría del catálogo."
+        if (!match.isActive) return "La categoría seleccionada no está activa en el catálogo."
+        if (type != null && match.type != null && !match.type.equals(type, ignoreCase = true)) {
+            return "La categoría seleccionada no corresponde al tipo de movimiento."
         }
         return null
     }
@@ -87,7 +85,7 @@ internal object MovementInputValidator {
     ): Map<MovementField, String> = buildMap {
         validateDescription(description)?.let { error -> put(MovementField.DESCRIPTION, error) }
         validateAmount(amount)?.let { error -> put(MovementField.AMOUNT, error) }
-        validateCategory(categoryId, categories)?.let { error -> put(MovementField.CATEGORY, error) }
+        validateCategory(categoryId, categories, type)?.let { error -> put(MovementField.CATEGORY, error) }
         validateType(type)?.let { error -> put(MovementField.TYPE, error) }
         validateOccurredAt(occurredAt)?.let { error -> put(MovementField.OCCURRED_AT, error) }
     }
@@ -195,7 +193,11 @@ class RegisterMovementViewModel internal constructor(
             is RegisterMovementIntent.DescriptionChanged -> updateDraft { copy(description = intent.value) }
             is RegisterMovementIntent.AmountChanged -> updateDraft { copy(amount = intent.value) }
             is RegisterMovementIntent.CategoryChanged -> updateDraft { copy(categoryId = intent.value) }
-            is RegisterMovementIntent.TypeChanged -> updateDraft { copy(type = intent.value) }
+            is RegisterMovementIntent.TypeChanged -> updateDraft {
+                val current = categories.firstOrNull { it.id == categoryId }
+                val compatible = current == null || current.type == null || current.type.equals(intent.value, ignoreCase = true)
+                copy(type = intent.value, categoryId = if (compatible) categoryId else "")
+            }
             is RegisterMovementIntent.OccurredAtChanged -> updateDraft { copy(occurredAt = intent.value) }
             is RegisterMovementIntent.ApplyVoiceDraft -> applyVoiceDraft(intent)
             RegisterMovementIntent.Save -> save()

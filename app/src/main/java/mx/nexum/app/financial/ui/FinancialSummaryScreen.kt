@@ -149,7 +149,7 @@ fun FinancialSummaryScreen(
 
             if (state.recentMovements.isNotEmpty()) {
                 SectionHeader("Actividad", "Movimientos recientes", "Ver todos", onOpenMovements)
-                state.recentMovements.take(5).forEach { m -> MovementPreviewRow(m) }
+                state.recentMovements.take(5).forEach { m -> MovementPreviewRow(m, onOpenMovements) }
             }
 
             state.tip?.let { tip ->
@@ -275,15 +275,20 @@ private fun PlainRow(title: String, subtitle: String, trailing: String, accent: 
 }
 
 @Composable
-private fun MovementPreviewRow(m: MovementOleada2Dto) {
+private fun MovementPreviewRow(m: MovementOleada2Dto, onOpen: () -> Unit) {
     val income = m.type.equals("income", ignoreCase = true)
+    val saving = m.type.contains("sav", ignoreCase = true)
     val amount = m.amount.toBigDecimalOrNull()
     PlainRow(
         title = m.description.ifBlank { CategoryLabelFormatter.format(m.categoryId) },
         subtitle = CategoryLabelFormatter.format(m.categoryId) + " · " + m.occurredAt.take(10),
-        trailing = amount?.let { (if (income) "+" else "−") + formatMoney(it.abs()) } ?: "—",
-        accent = if (income) MaterialTheme.colorScheme.primary else NexumCoral,
-        onClick = {}
+        trailing = amount?.let { (if (income) "+" else if (saving) "" else "−") + formatMoney(it.abs()) } ?: "—",
+        accent = when {
+            saving -> MaterialTheme.colorScheme.tertiary
+            income -> MaterialTheme.colorScheme.primary
+            else -> NexumCoral
+        },
+        onClick = onOpen
     )
 }
 

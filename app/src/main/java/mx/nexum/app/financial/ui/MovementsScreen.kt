@@ -102,7 +102,8 @@ fun MovementsScreen(
 
     // Categorías reales del catálogo compatibles con el tipo elegido; el nombre visible es solo presentación.
     val catalogForType = state.categories.filter { it.type == null || it.type.equals(typeInput, ignoreCase = true) }
-    val chosenCategory = (selectedBudgetInput ?: categoryInput).ifBlank { catalogForType.firstOrNull()?.id.orEmpty() }
+    // Sin selección automática: la categoría la elige el usuario entre las del catálogo real.
+    val chosenCategory = (selectedBudgetInput ?: categoryInput).takeIf { id -> catalogForType.any { it.id == id } }.orEmpty()
     val visible = state.movements
     val grouped = visible.groupBy { it.occurredAt.take(10) }
 
@@ -276,7 +277,6 @@ fun MovementsScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Text("Tipo: ${detail.type} · Monto: ${detail.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: detail.amount} ${detail.currency}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Versión ${detail.version}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         if (!editing) {
                             Text(detail.description, style = MaterialTheme.typography.titleSmall)
                             Text("${CategoryLabelFormatter.format(detail.categoryId)} • ${detail.occurredAt}", style = MaterialTheme.typography.bodySmall)
