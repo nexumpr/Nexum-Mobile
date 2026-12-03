@@ -19,6 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import mx.nexum.app.auth.data.AuthRepository
@@ -208,7 +213,8 @@ fun AuthFlow(
                     onIntent = resetPasswordViewModel::onIntent
                 )
 
-                AuthScreen.App -> MainAppShell(
+                AuthScreen.App -> SessionScopedViewModels {
+                    MainAppShell(
                     isDarkTheme = isDarkTheme,
                     onThemeChanged = onThemeChanged,
                     onLogout = { screenName = AuthScreen.Login.name },
@@ -216,6 +222,7 @@ fun AuthFlow(
                     guestDemo = guestDemo,
                     onExitDemo = ::exitGuestDemo
                 )
+                }
             }
         }
     }
@@ -227,4 +234,16 @@ private fun AuthFlowPreview() {
     NexumTheme {
         AuthFlow()
     }
+}
+
+/** Los ViewModels de la sesion autenticada se descartan al salir (logout) para no filtrar datos entre cuentas. */
+@Composable
+private fun SessionScopedViewModels(content: @Composable () -> Unit) {
+    val owner = remember {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { content() }
 }
