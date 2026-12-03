@@ -23,7 +23,7 @@ data class ProfileUiState(
     val profileEtag: String? = null,
     val preferencesEtag: String? = null,
     val language: String = "es",
-    val timezone: String = "America/Mexico_City",
+    val timezone: String = java.util.TimeZone.getDefault().id,
     val exportData: UserExportResponse? = null,
     val isExportLoading: Boolean = false,
     val exportError: String? = null,

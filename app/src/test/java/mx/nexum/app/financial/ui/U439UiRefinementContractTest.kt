@@ -35,34 +35,30 @@ class U439UiRefinementContractTest {
     }
 
     @Test
-    fun vozEstaEnNavigationBarEntreRecurrentesYMetas() {
+    fun vozEstaEnNavigationBarEntreMovimientosYMetas() {
         val shell = ui("MainAppShell.kt")
-        val tabsStart = shell.indexOf("val tabs = listOf(")
-        val recurring = shell.indexOf("MainTab.Recurring", tabsStart)
-        val goals = shell.indexOf("MainTab.Goals", tabsStart)
-        val voiceInsert = shell
-            .substringAfter("if (index == 2) {")
-            .substringBefore("innerPadding")
+        val bar = shell.substringAfter("bottomBar = {").substringBefore("innerPadding")
+        val movements = bar.indexOf("MainTab.Movements")
+        val voice = bar.indexOf("Icons.Default.Mic")
+        val goals = bar.indexOf("MainTab.Goals")
 
-        assertTrue(recurring >= 0)
-        assertTrue(goals > recurring)
-        assertTrue(shell.contains("tabs.forEachIndexed { index, tab ->"))
-        assertTrue(voiceInsert.contains("Icons.Default.Mic"))
-        assertTrue(voiceInsert.contains("contentDescription = \"Registrar por voz\""))
-        assertTrue(voiceInsert.contains("onClick = ::openVoiceOverlay"))
+        assertTrue(movements in 0 until voice)
+        assertTrue(voice < goals)
+        assertTrue(bar.contains("contentDescription = \"Registrar por voz\""))
+        assertTrue(bar.contains("onClick = ::openVoiceOverlay"))
         assertFalse(shell.contains("Text(\"🎙️\""))
-        assertTrue(shell.contains("contentDescription = \"Bandeja de Notificaciones\""))
+        assertTrue(shell.contains("onNotifications = {"))
+        assertTrue(shell.contains("NexumSegmentedSwitch("))
     }
 
     @Test
     fun homeEliminaDuplicadosTecnicosYCabeceraSeLeeCompleta() {
         val home = ui("FinancialSummaryScreen.kt")
 
-        assertTrue(home.contains("maxLines = 2"))
-        assertTrue(home.contains("overflow = TextOverflow.Clip"))
-        assertTrue(home.contains("text = \"SALDO LÍQUIDO\""))
-        assertTrue(home.contains("text = title"))
-        assertTrue(home.contains("labelSmall.copy(fontWeight = FontWeight.Bold)"))
+        assertTrue(ui("NexumTopBar.kt").contains("substringBefore(' ')"))
+        assertTrue(home.contains("overflow = TextOverflow.Ellipsis"))
+        assertTrue(home.contains("text = \"SALDO NETO DEL PERIODO\""))
+        assertTrue(home.contains("Text(title,"))
         assertFalse(home.contains("\"V6\""))
         assertFalse(home.contains("LCD_VIEWFINDER"))
         assertTrue(home.contains("DailyStreakPiggyCard(streak = state.streak)"))
@@ -72,16 +68,13 @@ class U439UiRefinementContractTest {
     @Test
     fun ajustesDeSesionesNoRecortanTextoVerticalmente() {
         val settings = ui("SettingsScreen.kt")
-        val sessionsButton = settings
-            .substringAfter("SettingsIntent.NavigateToActiveSessions")
-            .substringBefore("OutlinedButton")
+        val row = settings.substringAfter("private fun SettingsRow")
 
-        assertTrue(settings.contains("📱 Dispositivos y Sesiones Activas"))
-        assertTrue(sessionsButton.contains("defaultMinSize(minHeight = 52.dp)"))
-        assertTrue(sessionsButton.contains("Modifier.padding(vertical = 12.dp)"))
-        assertTrue(sessionsButton.contains("textAlign = TextAlign.Start"))
-        assertTrue(sessionsButton.contains("maxLines = 2"))
-        assertFalse(sessionsButton.contains("height(48.dp)"))
+        assertTrue(settings.contains("Dispositivos y Sesiones Activas"))
+        assertTrue(settings.contains("SettingsIntent.NavigateToActiveSessions"))
+        assertTrue(row.contains("defaultMinSize(minHeight = 56.dp)"))
+        assertTrue(row.contains("maxLines = 2"))
+        assertFalse(row.contains("height(48.dp)"))
     }
 
     @Test

@@ -46,6 +46,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.CategoryAnalyticDto
 import mx.nexum.app.financial.data.dto.RecommendationDto
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -61,21 +63,6 @@ fun AnalyticsScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.TopEnd)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.secondary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -83,54 +70,56 @@ fun AnalyticsScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "ANALÍTICA E IA FINANCIERA",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
+                text = "ANÁLISIS DEL PERIODO",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.fillMaxWidth()
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Tu análisis",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            val periods = recentPeriods()
+            var showMonthPicker by remember { mutableStateOf(false) }
+            NexumSegmentedSwitch(
+                options = periods.map { shortPeriodLabel(it) },
+                selectedIndex = periods.indexOf(state.period),
+                onSelect = { onIntent(AnalyticsIntent.PeriodChanged(periods[it])) },
+                modifier = Modifier.padding(horizontal = 0.dp)
+            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                recentPeriods(state.period).forEach { period ->
-                    val selected = period == state.period
-                    OutlinedButton(
-                        onClick = { onIntent(AnalyticsIntent.PeriodChanged(period)) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                Color.Transparent
-                            },
-                            contentColor = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    ) {
-                        Text(
-                            text = period,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
+                TextButton(onClick = { showMonthPicker = true }) {
+                    Text(if (state.period in periods) "Elegir otro mes" else "Mes: ${periodLabel(state.period)}")
                 }
+                if (state.period != periods.last()) {
+                    TextButton(onClick = { onIntent(AnalyticsIntent.PeriodChanged(periods.last())) }) { Text("Volver al mes actual") }
+                }
+            }
+            if (showMonthPicker) {
+                MonthPickerDialog(
+                    selected = state.period,
+                    onDismiss = { showMonthPicker = false },
+                    onPick = { showMonthPicker = false; onIntent(AnalyticsIntent.PeriodChanged(it)) }
+                )
             }
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando analítica…")
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(16.dp)
                 ) {
+                    item { SavingsStreakBlock(state) }
+                    item { InsightsBlock(state) }
                     if (state.categories.isNotEmpty()) {
                         item {
                             CategoryBarChartCard(
@@ -149,10 +138,12 @@ fun AnalyticsScreen(
                         )
                     }
 
-                    if (state.categories.isEmpty()) {
+                    if (state.categoriesError != null) {
+                        item { BlockError("No se pudo cargar la distribución de gastos.", state.categoriesError) { onIntent(AnalyticsIntent.LoadAnalytics) } }
+                    } else if (state.categories.isEmpty()) {
                         item {
                             Text(
-                                text = "Sin suficientes egresos registrados para este periodo.",
+                                text = "Sin egresos registrados en este periodo.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -163,17 +154,21 @@ fun AnalyticsScreen(
                         }
                     }
 
-                    // AI Financial Recommendations
+                    item { PatternsBlock(state) { onIntent(AnalyticsIntent.LoadAnalytics) } }
+
+                    // Recomendaciones del servidor (no se generan en el dispositivo)
                     item {
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "🤖 Recomendaciones Financieras IA",
+                            text = "Recomendaciones financieras",
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary
                         )
                     }
 
-                    if (state.recommendations.isEmpty()) {
+                    if (state.recommendationsError != null) {
+                        item { BlockError("No se pudieron cargar las recomendaciones.", state.recommendationsError) { onIntent(AnalyticsIntent.LoadAnalytics) } }
+                    } else if (state.recommendations.isEmpty()) {
                         item {
                             Surface(
                                 modifier = Modifier.fillMaxWidth(),
@@ -181,7 +176,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ) {
                                 Text(
-                                    text = "El modelo de IA requiere más movimientos financieros para generar recomendaciones personalizadas.",
+                                    text = if (state.hasEnoughData) "Con tus movimientos de este periodo, el modelo no emitió recomendaciones." else "Aún no hay suficiente historial en este periodo (se necesitan al menos 12 movimientos en 2 categorías) para generar recomendaciones personalizadas.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -213,7 +208,7 @@ private fun CategoryBarChartCard(
     categories: List<CategoryAnalyticDto>,
     onExpand: () -> Unit = {}
 ) {
-    val maxAmount = categories.maxOfOrNull { it.amount.toDoubleOrNull() ?: 1.0 }?.coerceAtLeast(1.0) ?: 1.0
+    val maxAmount = categories.mapNotNull { it.amount.toBigDecimalOrNull() }.maxOrNull() ?: java.math.BigDecimal.ZERO
 
     SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -223,12 +218,12 @@ private fun CategoryBarChartCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "📊 Gráfica de Barras Comparativa",
+                    text = "Gráfica de Barras Comparativa",
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.secondary
                 )
                 TextButton(onClick = onExpand) {
-                    Text(text = "🔍 Ampliar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
+                    Text(text = "Ampliar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -242,8 +237,8 @@ private fun CategoryBarChartCard(
                 verticalAlignment = Alignment.Bottom
             ) {
                 categories.take(6).forEach { cat ->
-                    val amt = cat.amount.toDoubleOrNull() ?: 0.0
-                    val heightRatio = (amt / maxAmount).toFloat().coerceIn(0.12f, 1.0f)
+                    val amt = cat.amount.toBigDecimalOrNull()
+                    val heightRatio = if (amt != null && maxAmount.signum() > 0 && amt.signum() > 0) amt.divide(maxAmount, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f) else 0f
 
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -261,7 +256,7 @@ private fun CategoryBarChartCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$${cat.amount}",
+                            text = moneyOrRaw(cat.amount),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -294,7 +289,7 @@ private fun CategoryBarChartCard(
                                     Text(
                                         text = "${cat.percentage}%",
                                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                        color = Color.White,
+                                        color = MaterialTheme.colorScheme.onPrimary,
                                         modifier = Modifier.padding(top = 4.dp),
                                         maxLines = 1
                                     )
@@ -324,13 +319,13 @@ private fun ExpandedBarChartDialog(
     period: String,
     onDismiss: () -> Unit
 ) {
-    val maxAmount = categories.maxOfOrNull { it.amount.toDoubleOrNull() ?: 1.0 }?.coerceAtLeast(1.0) ?: 1.0
+    val maxAmount = categories.mapNotNull { it.amount.toBigDecimalOrNull() }.maxOrNull() ?: java.math.BigDecimal.ZERO
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "📊 Gráfica de Gastos Ampliada ($period)",
+                text = "Gráfica de Gastos Ampliada ($period)",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -357,8 +352,8 @@ private fun ExpandedBarChartDialog(
                     verticalAlignment = Alignment.Bottom
                 ) {
                     categories.forEach { cat ->
-                        val amt = cat.amount.toDoubleOrNull() ?: 0.0
-                        val heightRatio = (amt / maxAmount).toFloat().coerceIn(0.12f, 1.0f)
+                        val amt = cat.amount.toBigDecimalOrNull()
+                        val heightRatio = if (amt != null && maxAmount.signum() > 0 && amt.signum() > 0) amt.divide(maxAmount, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f) else 0f
 
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
@@ -375,7 +370,7 @@ private fun ExpandedBarChartDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "$${cat.amount}",
+                                text = moneyOrRaw(cat.amount),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1
@@ -407,7 +402,7 @@ private fun ExpandedBarChartDialog(
                                         Text(
                                             text = "${cat.percentage}%",
                                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                            color = Color.White,
+                                            color = MaterialTheme.colorScheme.onPrimary,
                                             modifier = Modifier.padding(top = 4.dp),
                                             maxLines = 1
                                         )
@@ -462,7 +457,7 @@ private fun CategoryAnalyticCard(category: CategoryAnalyticDto) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${category.percentage}% ($${category.amount})",
+                        text = "${category.percentage}% (${moneyOrRaw(category.amount)})",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -489,7 +484,7 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
     SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Text(
-                text = "💡 ${recommendation.title}",
+                text = "${recommendation.title}",
                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                 color = MaterialTheme.colorScheme.primary
             )
@@ -499,29 +494,9 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(
-                        text = "Estrategia Financiera Viable:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = getViableAdvice(recommendation.title, recommendation.reason),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "⚡ ${recommendation.disclaimer}",
+                text = "Modelo ${recommendation.modelVersion} · ${recommendation.disclaimer}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -529,30 +504,71 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
     }
 }
 
-private fun getViableAdvice(title: String, reason: String): String {
-    val combined = "$title $reason".lowercase()
-    return when {
-        combined.contains("gasto") || combined.contains("comida") || combined.contains("redu") || combined.contains("gastar") ->
-            "Intenta aplicar la regla 50/30/20: destina 50% a necesidades básicas, 30% a deseos y 20% a ahorro intencional. Reduce un 10% en gastos hormiga semanales."
-        combined.contains("ahorro") || combined.contains("meta") ->
-            "Automatiza una transferencia fija a tus metas de ahorro cada vez que recibas un ingreso; esto acelera tu progreso sin depender de la fuerza de voluntad."
-        combined.contains("presupuesto") || combined.contains("limite") ->
-            "Establece topes semanales en lugar de mensuales para tus categorías principales; así detectas desviaciones a tiempo antes de superar el límite."
-        else ->
-            "Revisa tus movimientos recientes en busca de suscripciones o gastos recurrentes que no utilices activamente y redirige ese dinero a tu fondo de emergencia."
-    }
+private val monthNames = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+
+/** Ventana fija anclada al mes actual (los 3 últimos meses); no depende del periodo elegido. */
+private fun recentPeriods(): List<String> {
+    val now = java.time.YearMonth.now()
+    return (2L downTo 0L).map { now.minusMonths(it).toString() }
 }
 
-private fun recentPeriods(current: String): List<String> {
-    val parts = current.split("-")
-    val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
-    val month = parts.getOrNull(1)?.toIntOrNull() ?: 11
-    return (2 downTo 0).map { offset ->
-        val absolute = year * 12 + (month - 1) - offset
-        val periodYear = absolute / 12
-        val periodMonth = (absolute % 12) + 1
-        "$periodYear-${periodMonth.toString().padStart(2, '0')}"
-    }
+private fun shortPeriodLabel(period: String): String {
+    val ym = runCatching { java.time.YearMonth.parse(period) }.getOrNull() ?: return period
+    return "${monthNames[ym.monthValue - 1].take(3)} ${ym.year}"
+}
+
+private fun periodLabel(period: String): String {
+    val ym = runCatching { java.time.YearMonth.parse(period) }.getOrNull() ?: return period
+    return "${monthNames[ym.monthValue - 1]} ${ym.year}"
+}
+
+@Composable
+private fun MonthPickerDialog(selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val now = java.time.YearMonth.now()
+    var year by remember { mutableStateOf(runCatching { java.time.YearMonth.parse(selected).year }.getOrDefault(now.year)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Elegir mes") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { year -= 1 }, enabled = year > 2000) { Text("‹") }
+                    Text(year.toString(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    TextButton(onClick = { year += 1 }, enabled = year < now.year) { Text("›") }
+                }
+                monthNames.chunked(3).forEachIndexed { row, names ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        names.forEachIndexed { col, name ->
+                            val ym = java.time.YearMonth.of(year, row * 3 + col + 1)
+                            val isSelected = ym.toString() == selected
+                            val future = ym.isAfter(now)
+                            val shape = RoundedCornerShape(12.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(shape)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .then(if (future) Modifier else Modifier.clickable { onPick(ym.toString()) })
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    name.take(3),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = when {
+                                        future -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Preview(showBackground = true)
@@ -562,3 +578,69 @@ private fun AnalyticsPreview() {
         AnalyticsScreen(state = AnalyticsUiState(), onIntent = {})
     }
 }
+
+@Composable
+private fun BlockError(title: String, detail: String?, onRetry: () -> Unit) {
+    NexumErrorState(message = if (detail.isNullOrBlank()) title else "$title $detail", onRetry = onRetry)
+}
+
+@Composable
+private fun SavingsStreakBlock(state: AnalyticsUiState) {
+    SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.tertiary) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Text("Racha de ahorro", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+            val streak = state.savingsStreak
+            when {
+                state.streakError != null -> Text("No se pudo consultar tu racha: ${state.streakError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                streak == null -> Text("Sin información de racha.", style = MaterialTheme.typography.bodySmall)
+                else -> Text(
+                    "${streak.days} días consecutivos · al ${streak.asOfDate} (${streak.timezone})",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun InsightsBlock(state: AnalyticsUiState) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Hallazgos del periodo", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.primary)
+        when {
+            state.insightsError != null -> Text("No se pudieron cargar los hallazgos: ${state.insightsError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            !state.insightsEnoughData -> Text("Aún no hay suficiente historial para generar hallazgos.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            state.insights.isEmpty() -> Text("No hay hallazgos para este periodo.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> state.insights.forEach { insight ->
+                SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.primary) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(insight.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(insight.explanation, style = MaterialTheme.typography.bodySmall)
+                        Text("Basado en ${insight.evidenceCount} registros · modelo ${insight.modelVersion}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PatternsBlock(state: AnalyticsUiState, onRetry: () -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Patrones de gasto", style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.secondary)
+        when {
+            state.patternsError != null -> BlockError("No se pudieron cargar los patrones.", state.patternsError, onRetry)
+            state.patterns.isEmpty() -> Text("No hay patrones detectados con los datos actuales.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            else -> state.patterns.forEach { p ->
+                SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Text(CategoryLabelFormatter.format(p.categoryId), style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
+                        Text(p.description, style = MaterialTheme.typography.bodySmall)
+                        Text("Muestra: ${p.sampleSize} movimientos · ${p.period}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun moneyOrRaw(raw: String): String = raw.toBigDecimalOrNull()?.let { mx.nexum.app.core.ui.formatMoney(it) } ?: raw

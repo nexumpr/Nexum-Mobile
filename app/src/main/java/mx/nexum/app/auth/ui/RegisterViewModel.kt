@@ -49,6 +49,21 @@ class RegisterViewModel(
             error("No fue posible cargar la versión vigente del aviso de privacidad.")
         }
         version
+    },
+    /** Catálogo público de frecuencias (E023); null en pruebas que no lo requieren. */
+    private val frequenciesProvider: (suspend () -> List<mx.nexum.app.financial.data.dto.FrequencyDto>)? = null,
+    /** Contenido real del aviso vigente (E015): versión, título y cuerpo. Solo se consulta cuando el usuario lo abre. */
+    private val privacyNoticeContentProvider: suspend () -> Triple<String, String, String> = {
+        val response = apiService.getCurrentPrivacyNotice()
+        val body = response.body()
+        if (!response.isSuccessful || body == null || body.version.isBlank()) {
+            error("No fue posible cargar el aviso de privacidad vigente.")
+        }
+        Triple(
+            body.version,
+            body.title?.takeIf { it.isNotBlank() } ?: "Aviso de privacidad",
+            (body.body?.takeIf { it.isNotBlank() } ?: body.text).orEmpty()
+        )
     }
 ) : ViewModel() {
 
@@ -57,6 +72,14 @@ class RegisterViewModel(
 
     init {
         loadPrivacyNoticeVersion()
+        loadFrequencies()
+    }
+
+    private fun loadFrequencies() {
+        val provider = frequenciesProvider ?: return
+        viewModelScope.launch {
+            runCatching { provider() }.onSuccess { list -> mutableState.update { it.copy(frequencies = list) } }
+        }
     }
     val state: StateFlow<RegisterUiState> = mutableState.asStateFlow()
 
@@ -82,6 +105,31 @@ class RegisterViewModel(
                 return@launch
             }
             mutableState.update { it.copy(privacyNoticeVersion = version.getOrThrow()) }
+        }
+    }
+
+    private fun openNotice() {
+        if (mutableState.value.noticeLoading) return
+        mutableState.update { it.copy(noticeVisible = true, noticeLoading = true, noticeError = null) }
+        viewModelScope.launch {
+            val result = runCatching { privacyNoticeContentProvider() }
+            result.onSuccess { (version, title, body) ->
+                currentIdempotencyKey = null
+                mutableState.update {
+                    it.copy(
+                        noticeLoading = false,
+                        noticeTitle = title,
+                        noticeBody = body,
+                        // El usuario acepta exactamente la versión que está leyendo.
+                        privacyNoticeVersion = version,
+                        noticeError = null
+                    )
+                }
+            }.onFailure {
+                mutableState.update {
+                    it.copy(noticeLoading = false, noticeError = "No fue posible cargar el aviso de privacidad vigente. Intenta de nuevo.")
+                }
+            }
         }
     }
 
@@ -150,6 +198,12 @@ class RegisterViewModel(
                 }
             }
 
+            is RegisterIntent.IncomeFrequencyChanged -> {
+                currentIdempotencyKey = null
+                mutableState.update { it.copy(incomeFrequency = intent.v, formError = null) }
+            }
+            RegisterIntent.OpenNotice -> openNotice()
+            RegisterIntent.CloseNotice -> mutableState.update { it.copy(noticeVisible = false) }
             RegisterIntent.Submit -> submit()
         }
     }

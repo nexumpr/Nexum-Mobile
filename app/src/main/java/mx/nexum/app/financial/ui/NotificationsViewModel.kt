@@ -22,7 +22,6 @@ data class NotificationsUiState(
     val notifications: List<NotificationDto> = emptyList(),
     val unreadCount: Int = 0,
     val preferences: NotificationPreferencesDto? = null,
-    val preferencesEtag: String? = null,
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
     val errorMessage: String? = null,
@@ -96,8 +95,7 @@ class NotificationsViewModel(
                     isLoading = false,
                     notifications = items,
                     unreadCount = unread,
-                    preferences = prefs,
-                    preferencesEtag = prefs?.let { "\"v${it.version}\"" }
+                    preferences = prefs
                 )
             }
         }
@@ -187,14 +185,14 @@ class NotificationsViewModel(
     ) {
         viewModelScope.launch {
             val base = currentState.preferences
-            val etag = currentState.preferencesEtag
-            if (base == null || etag.isNullOrBlank()) {
+            if (base == null) {
                 loadNotifications()
                 setState { copy(conflictMessage = "Se cargaron las preferencias vigentes. Confirma tu cambio para guardar.") }
                 return@launch
             }
+            if (currentState.isLoading) return@launch
 
-            val resolvedTimeZone = timeZone ?: base.timeZone ?: "America/Mexico_City"
+            val resolvedTimeZone = timeZone ?: base.timeZone ?: java.util.TimeZone.getDefault().id
             if (!TimeZone.getAvailableIDs().contains(resolvedTimeZone)) {
                 setState { copy(errorMessage = "La zona horaria debe ser un identificador IANA válido.") }
                 return@launch
@@ -223,13 +221,12 @@ class NotificationsViewModel(
                 quietHours = resolvedQuietHours
             )
 
-            when (val result = financialRepository.updateNotificationPreferences(request, etag)) {
+            when (val result = financialRepository.updateNotificationPreferences(request)) {
                 is AuthResult.Success -> {
                     setState {
                         copy(
                             isLoading = false,
                             preferences = result.data,
-                            preferencesEtag = "\"v${result.data.version}\"",
                             conflictMessage = null
                         )
                     }

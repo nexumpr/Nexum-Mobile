@@ -21,6 +21,12 @@ sealed interface RegisterIntent {
 
     data class TermsAccepted(val v: Boolean) : RegisterIntent
 
+    data class IncomeFrequencyChanged(val v: String) : RegisterIntent
+
+    data object OpenNotice : RegisterIntent
+
+    data object CloseNotice : RegisterIntent
+
     data object Submit : RegisterIntent
 }
 

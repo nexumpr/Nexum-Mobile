@@ -4,24 +4,41 @@ package mx.nexum.app.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-val TitaniumBackground = Color(0xFF161A23) // Rich metallic gunmetal gray
-val MetallicSurface = Color(0xFF222733)
-val MetallicCard = Color(0xFF2E3646)
-val ChromeHighlight = Color(0xFF8A99AC)
-val HifiCyan = Color(0xFF00E5FF)
-val HifiAmber = Color(0xFFFFB300)
-val HifiGreen = Color(0xFF00E676)
-val HifiMagenta = Color(0xFFFF2BD6)
-val TextPrimary = Color(0xFFFFFFFF)
-val TextSecondary = Color(0xFF94A3B8)
-val NeonError = Color(0xFFFF3366)
+// Identidad Nexum (referencia visual V6): verde esmeralda, azul petróleo, crema, coral y ámbar.
+// Los nombres históricos (Titanium*, Hifi*, Aero*) se conservan para no romper pantallas existentes,
+// pero ahora apuntan a la paleta fintech Nexum.
 
-// Light Skeuomorphic Theme Colors
-val LightBackground = Color(0xFFE2E8F0)
-val LightSurface = Color(0xFFF1F5F9)
+// ---- Tema oscuro ----
+val TitaniumBackground = Color(0xFF0D1A1F)
+val MetallicSurface = Color(0xFF14262D)
+val MetallicCard = Color(0xFF1B3039)
+val ChromeHighlight = Color(0xFF8FA8A8)
+val HifiCyan = Color(0xFF5FD3A0)      // primario (verde menta)
+val HifiAmber = Color(0xFFF2B84B)
+val HifiGreen = Color(0xFF4FC38A)
+val HifiMagenta = Color(0xFFF09A9D)   // coral
+val TextPrimary = Color(0xFFF3F7F5)
+val TextSecondary = Color(0xFFA6B8B6)
+val NeonError = Color(0xFFFF8080)
+
+// ---- Tema claro ----
+val LightBackground = Color(0xFFF7F6F0)   // crema
+val LightSurface = Color(0xFFEFF3EF)
 val LightGlassCard = Color(0xFFFFFFFF)
-val AeroCyanDark = Color(0xFF0284C7)
-val AeroPurpleDark = Color(0xFF4F46E5)
-val AeroMagentaDark = Color(0xFFBE185D)
-val TextPrimaryLight = Color(0xFF0F172A)
-val TextSecondaryLight = Color(0xFF475569)
+val AeroCyanDark = Color(0xFF2E7D5B)      // verde Nexum
+val AeroPurpleDark = Color(0xFF173F4F)    // azul petróleo
+val AeroMagentaDark = Color(0xFFC25A5E)   // coral
+val TextPrimaryLight = Color(0xFF173F4F)
+val TextSecondaryLight = Color(0xFF5C6E6A)
+val LightGreenPositive = Color(0xFF2E7D5B)
+val LightDanger = Color(0xFFC94A4A)
+
+// ---- Semánticos compartidos ----
+val NexumGreen = Color(0xFF2E7D5B)
+val NexumGreenSoft = Color(0xFFDDEFE5)
+val NexumNavy = Color(0xFF173F4F)
+val NexumNavyDeep = Color(0xFF245D69)
+val NexumMint = Color(0xFFA8D5BA)
+val NexumCoral = Color(0xFFE8878A)
+val NexumAmber = Color(0xFFF2B84B)
+val NexumDanger = Color(0xFFD95C5C)

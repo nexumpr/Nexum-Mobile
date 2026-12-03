@@ -1519,3 +1519,27 @@ Consultar `specs/README.md`, escoger una unidad de arquitectura base y autorizar
   - **NO EJECUTADO:** Compose instrumentado y verificación visual de ellipsis/alineación en dispositivo; la validación fue JVM, compilación Compose y lint estático.
 - **Riesgos y pendientes:** los IDs planos de backend (`food`, `transport`) también se traducen al español por decisión aprobada; los IDs desconocidos dentro del prefijo demo se capitalizan en inglés por no existir catálogo español; `softWrap = false` prioriza que los dígitos no se partan y puede recortar en pantallas muy estrechas, mitigado por `weight` + ellipsis en el nombre.
 - **Reversibilidad:** revertir `CategoryLabelFormatter.kt`, `AnalyticsScreen.kt`, `BudgetsScreen.kt`, los dos tests, la tríada `443`, las líneas de `specs/README.md` y esta sección mediante diff inverso; sin reset, stash, push ni rewrite de historial.
+
+## Paso 4B — cierre de defectos contractuales y funcionales (rama `feat/mobile-diseno-integracion`, base 653104d)
+- **Implementado:** A01–A05 (consentimientos por finalidad con cursor; aviso legible en Registro; onboarding E018/E019; bootstrap E021 como estado inicial; selectores E023 con id y equivalente mensual exacto), B01 (E026 sin reconstrucción, neto negativo preservado), B02 (E051 en Inicio), B03 (E027 con filtros/cursor, E029 detalle con ETag, E030 edición con If-Match y 412), B05 (detalle de meta E040, detalle de aportación E046), B06 (`FinancialMutationBus` por sesión), C01 (E052–E056 por bloque), C02 (E058 sin If-Match, todos los campos), C04 (edición de recordatorio con fecha, hora, frecuencia y estado; If-Match).
+- **Duplicados Retrofit:** hay 14 declaraciones duplicadas (mismo método y ruta). Único consumidor activo incompatible: `GoalsViewModel.refreshGoalDetail` y la obtención de ETag en `updateGoal`, que usaban `GoalDto` (Double); ahora usan `getGoalDetailOleada2`. Las otras duplicadas heredadas (movimientos, pagos recurrentes, metas) no tienen consumidor de UI.
+- **Matriz v3.0:** niveles HTTP_LOCAL 29, VM_LOCAL 31, UNITARIO_LOCAL 4, SOLO_RUTA_METODO 9, PASS_PRODUCTIVO 2. Corrige los conteos 71/25 del Paso 4, que no eran sostenibles.
+- **Pruebas nuevas:** `Paso4bHttpContractTest` (11 pruebas MockWebServer). Aún sin prueba HTTP propia: E041, E042, E052–E055, E067, E059–E063 (solo VM/unitaria).
+- **Pendiente real:** B04 (detalle E034 y pago solo por E037 con confirmación) y C03 no se ampliaron más allá de lo previo; E047/E043 conservan sus pruebas del Paso 4. UI instrumentada solo compilada. Producción: pendiente.
+- **No modificado:** Nexum-Backend, infraestructura, prototipo. Sin push ni merge.
+
+## Paso 5 — rediseño V6 y cierre funcional (base ed735c2)
+- **Rediseño (Compose, sin WebView):** navegación inferior de 5 posiciones (Inicio, Movimientos, micrófono central, Metas con selector Metas/Presupuestos, Análisis); cabecera común con notificaciones, perfil y ajustes (`NexumTopBar`); pagos recurrentes accesibles desde Inicio ("Administrar"). Inicio recompuesto: tarjeta de saldo neto, racha con cerdito, acciones rápidas, pagos programados, distribución E053, movimientos recientes y consejo E055 solo si el servidor lo devuelve. Movimientos con iconos por categoría, fechas "Hoy/Ayer" y filtro de fechas plegable. Acceso (login, registro y formularios) con cabecera de marca y fondo V6. Análisis con selector segmentado y textos sin la etiqueta de IA.
+- **No verificado visualmente:** no hay dispositivo ni emulador; solo compilación, pruebas JVM y previews (claro/oscuro) en Inicio y cabecera.
+- **Hardcodeos eliminados:** lista fija de categorías del asistente de voz (ahora catálogo real), "comida" por defecto al desmarcar presupuesto o inferir categoría (ahora selección explícita; solo se propone si el texto nombra exactamente una categoría activa del catálogo), `CategoryNormalizer` eliminado (ya no se traducen ids antes de enviar), zonas horarias fijas (zona del dispositivo/preferencia), `MockAuthApi` movido a pruebas, ceros fabricados en importes inválidos (`moneyOrDash`, `updateIncomeExact`), y la coma decimal ya no se descarta ("1,5" se rechaza).
+- **Funcional:** detalle de pago recurrente (E034) con ETag; pruebas HTTP nuevas `Paso5HttpContractTest` (9) para E034, E041, E042, E052–E056, E059–E063 y E067.
+- **Matriz v4.0:** HTTP_LOCAL 43, VM_LOCAL 25, UNITARIO_LOCAL 3, SOLO_RUTA_METODO 2, PASS_PRODUCTIVO 2.
+- **Pendiente real:** pruebas en teléfono físico (Paso 6); revisión visual de Metas/Presupuestos, Perfil y Ajustes contra V6 (solo heredan el sistema de tarjetas y colores); modo oscuro sin captura; E037 sin prueba HTTP nueva más allá de la previa.
+- **Sin cambios en** Nexum-Backend, infraestructura ni prototipo. Sin push ni merge.
+
+
+## Paso 6 (2026-12-03) — pruebas reales desde Android (parcial)
+- Evidencia por operación: `specs/436-Matriz-Evidencia-V602/evidencia_paso6_android.md`. Commits locales `637b8df`, `45fe7a1` y posteriores; sin push.
+- Causa raíz de sesión no persistente: `RefreshRequest.deviceId` enviaba el id de sesión (401). Aviso de privacidad: DTO desalineado con contrato. Pendientes: E004–E007, E014, E016–E019, E021, E029–E031, E054–E055, E059–E060, E070, E072–E073, revisión visual claro/oscuro.
+
+- Paso 6 (cierre): ver specs/436-Matriz-Evidencia-V602/evidencia_paso6_android.md. Cuenta de prueba eliminada (E014) y confirmada en DynamoDB; demo verificado; veredicto NO APTO PARA PR por pendientes listados.

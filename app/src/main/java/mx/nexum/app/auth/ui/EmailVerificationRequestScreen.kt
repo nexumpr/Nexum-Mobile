@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.foundation.layout.Arrangement
+import mx.nexum.app.core.ui.NexumCard
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -28,16 +30,10 @@ fun EmailVerificationRequestScreen(
     modifier: Modifier = Modifier,
     onNavigateToConfirmVerification: () -> Unit = {}
 ) {
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-        tonalElevation = 8.dp
-    ) {
+    NexumCard(modifier = modifier) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
             Text(
                 text = "Verificación de correo",
@@ -75,14 +71,6 @@ fun EmailVerificationRequestScreen(
                 }
 
                 else -> {
-                    if (state.isAccepted && state.lastRequestId != null) {
-                        Text(
-                            text = "Folio de solicitud: ${state.lastRequestId}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                    }
                     Button(
                         onClick = { onIntent(EmailVerificationIntent.RequestVerification) },
                         enabled = !state.isLoading && state.cooldownSeconds == 0,

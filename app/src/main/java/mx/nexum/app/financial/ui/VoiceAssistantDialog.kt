@@ -6,6 +6,24 @@ import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.input.KeyboardType
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Microphone
+import mx.nexum.app.core.ui.NexumIconBadge
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -81,15 +99,29 @@ fun VoiceAssistantDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(28.dp),
         title = {
-            Text(
-                text = "Asistente de voz",
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
-            )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                NexumIconBadge(icon = TablerIcons.Microphone, tint = MaterialTheme.colorScheme.primary)
+                Column {
+                    Text(
+                        text = "Asistente de voz",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "Dicta o escribe tu movimiento",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     text = if (showSpeechUnavailable) {
                         "Micrófono no disponible o permiso denegado: escribe el texto manualmente; la app sigue utilizable."
@@ -99,6 +131,75 @@ fun VoiceAssistantDialog(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+
+                if (!state.isVoiceDraft) {
+                    val micEnabled = speechAvailable && !isParsing && !state.isSaving
+                    val pulse = rememberInfiniteTransition(label = "MicPulse")
+                    val pulseScale by pulse.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 1.18f,
+                        animationSpec = infiniteRepeatable(tween(1400), RepeatMode.Reverse),
+                        label = "MicPulseScale"
+                    )
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(104.dp)) {
+                            if (micEnabled) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(84.dp)
+                                        .graphicsLayer { scaleX = pulseScale; scaleY = pulseScale }
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.14f))
+                                )
+                            }
+                            Surface(
+                                onClick = {
+                                    val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                                        putExtra(
+                                            RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                                            RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+                                        )
+                                        putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
+                                        putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta tu movimiento financiero...")
+                                    }
+                                    try {
+                                        speechRecognizerLauncher.launch(intent)
+                                    } catch (_: Exception) {
+                                        voiceFallbackVisible = true
+                                        parseError = "Dictado cancelado o no disponible; escribe el texto manualmente."
+                                    }
+                                },
+                                enabled = micEnabled,
+                                shape = CircleShape,
+                                color = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary,
+                                shadowElevation = 6.dp,
+                                modifier = Modifier.size(68.dp)
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Icon(
+                                        imageVector = TablerIcons.Microphone,
+                                        contentDescription = "Hablar ahora",
+                                        modifier = Modifier.size(32.dp)
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = "Hablar ahora",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = if (micEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "Ejemplo: «Gasté 250 pesos en comida» (la categoría la eliges tú)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
 
                 OutlinedTextField(
                     value = voiceText,
@@ -113,33 +214,6 @@ fun VoiceAssistantDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                putExtra(
-                                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
-                                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
-                                )
-                                putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
-                                putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicta tu movimiento financiero...")
-                            }
-                            try {
-                                speechRecognizerLauncher.launch(intent)
-                            } catch (_: Exception) {
-                                voiceFallbackVisible = true
-                                parseError = "Dictado cancelado o no disponible; escribe el texto manualmente."
-                            }
-                        },
-                        enabled = speechAvailable && !isParsing && !state.isSaving,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("Hablar ahora")
-                    }
-                }
 
                 if (isParsing || state.isSaving) {
                     Row(
@@ -175,8 +249,8 @@ fun VoiceAssistantDialog(
                     }
 
                     Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.background,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
@@ -202,6 +276,7 @@ fun VoiceAssistantDialog(
                                 onValueChange = { onIntent(RegisterMovementIntent.AmountChanged(it)) },
                                 label = { Text("Monto MXN (0.00)") },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 enabled = !state.isSaving,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -212,7 +287,7 @@ fun VoiceAssistantDialog(
                             // 1. Independent Section: Presupuesto Creado (Opcional)
                             if (configuredBudgets.isNotEmpty()) {
                                 Text(
-                                    text = "1. Presupuesto Creado (Opcional):",
+                                    text = "Presupuesto (opcional)",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -226,21 +301,20 @@ fun VoiceAssistantDialog(
                                     val isNone = !configuredBudgets.contains(state.categoryId)
                                     FilterChip(
                                         selected = isNone,
-                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged("comida")) },
+                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged("")) },
                                         label = { Text("Ninguno", style = MaterialTheme.typography.labelSmall) }
                                     )
                                     configuredBudgets.forEach { budgetId ->
-                                        val isSelected = CategoryNormalizer.normalize(state.categoryId) == CategoryNormalizer.normalize(budgetId)
+                                        val isSelected = state.categoryId == budgetId
                                         FilterChip(
                                             selected = isSelected,
                                             onClick = {
-                                                val normBud = CategoryNormalizer.normalize(budgetId)
-                                                onIntent(RegisterMovementIntent.CategoryChanged(normBud))
+                                                onIntent(RegisterMovementIntent.CategoryChanged(budgetId))
                                                 onIntent(RegisterMovementIntent.TypeChanged("expense"))
                                             },
                                             label = {
                                                 Text(
-                                                    text = "📌 ${CategoryLabelFormatter.format(budgetId)}",
+                                                    text = state.categories.firstOrNull { it.id == budgetId }?.name ?: CategoryLabelFormatter.format(budgetId),
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                                                 )
                                             }
@@ -251,7 +325,7 @@ fun VoiceAssistantDialog(
 
                             // 2. Independent Section: Categoría del Catálogo
                             Text(
-                                text = "2. Categoría Independiente (Catálogo):",
+                                text = "Categoría",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.secondary
@@ -262,27 +336,22 @@ fun VoiceAssistantDialog(
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
                             ) {
-                                val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
-                                canonicalCategories.forEach { cat ->
-                                    val isSelected = CategoryNormalizer.normalize(state.categoryId) == cat
+                                val forType = state.categories.filter { it.type == null || it.type.equals(state.type, ignoreCase = true) }
+                                if (forType.isEmpty()) {
+                                    Text("El catálogo de categorías no está disponible.", style = MaterialTheme.typography.labelSmall)
+                                }
+                                forType.forEach { cat ->
                                     FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            onIntent(RegisterMovementIntent.CategoryChanged(cat))
-                                        },
-                                        label = {
-                                            Text(
-                                                text = CategoryLabelFormatter.format(cat),
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        }
+                                        selected = state.categoryId == cat.id,
+                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged(cat.id)) },
+                                        label = { Text(text = cat.name, style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
 
                             // 3. Independent Section: Tipo de Movimiento
                             Text(
-                                text = "3. Tipo de Movimiento:",
+                                text = "Tipo de movimiento",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -290,36 +359,34 @@ fun VoiceAssistantDialog(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Button(
+                                FilterChip(
+                                    selected = state.type == "expense",
                                     onClick = { onIntent(RegisterMovementIntent.TypeChanged("expense")) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.type == "expense") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.surface),
+                                    label = { Text("Gasto", style = MaterialTheme.typography.labelMedium) },
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Gasto", style = MaterialTheme.typography.labelSmall)
-                                }
-                                Button(
+                                )
+                                FilterChip(
+                                    selected = state.type == "income",
                                     onClick = { onIntent(RegisterMovementIntent.TypeChanged("income")) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.type == "income") MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surface),
+                                    label = { Text("Ingreso", style = MaterialTheme.typography.labelMedium) },
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Ingreso", style = MaterialTheme.typography.labelSmall)
-                                }
-                                Button(
+                                )
+                                FilterChip(
+                                    selected = state.type == "saving",
                                     onClick = { onIntent(RegisterMovementIntent.TypeChanged("saving")) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = if (state.type == "saving") MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.surface),
+                                    label = { Text("Ahorro", style = MaterialTheme.typography.labelMedium) },
                                     modifier = Modifier.weight(1f)
-                                ) {
-                                    Text("Ahorro", style = MaterialTheme.typography.labelSmall)
-                                }
+                                )
                             }
 
-                            val selectedCategory = state.categories.firstOrNull { CategoryNormalizer.normalize(it.id) == CategoryNormalizer.normalize(state.categoryId) }
-                            Button(
+                            val selectedCategory = state.categories.firstOrNull { it.id == state.categoryId }
+                            OutlinedButton(
                                 onClick = { categoryMenuExpanded = true },
                                 enabled = !state.isSaving,
+                                shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(selectedCategory?.name ?: "Catálogo Completo: ${CategoryLabelFormatter.format(state.categoryId).uppercase()}")
+                                Text(selectedCategory?.name ?: "Selecciona una categoría")
                             }
                             DropdownMenu(
                                 expanded = categoryMenuExpanded,
@@ -327,7 +394,7 @@ fun VoiceAssistantDialog(
                             ) {
                                 state.categories.forEach { category ->
                                     DropdownMenuItem(
-                                        text = { Text("${category.name} · ${category.id}") },
+                                        text = { Text(category.name) },
                                         onClick = {
                                             onIntent(RegisterMovementIntent.CategoryChanged(category.id))
                                             onIntent(
@@ -376,6 +443,7 @@ fun VoiceAssistantDialog(
                 Button(
                     onClick = { onIntent(RegisterMovementIntent.Save) },
                     enabled = state.canConfirmMovement,
+                    shape = RoundedCornerShape(14.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
                 ) {
                     Text("Confirmar y guardar", fontWeight = FontWeight.Bold)
@@ -406,9 +474,10 @@ fun VoiceAssistantDialog(
                             }
                         }
                     },
-                    enabled = !isParsing && !state.isSaving
+                    enabled = !isParsing && !state.isSaving,
+                    shape = RoundedCornerShape(14.dp)
                 ) {
-                    Text("Interpretar")
+                    Text("Interpretar", fontWeight = FontWeight.Bold)
                 }
             }
         },

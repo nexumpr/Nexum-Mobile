@@ -1,30 +1,29 @@
 package mx.nexum.app.financial.ui
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -35,17 +34,39 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.compose.ui.platform.LocalUriHandler
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Cash
+import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Key
+import compose.icons.tablericons.Bell
+import compose.icons.tablericons.ChevronRight
+import compose.icons.tablericons.DeviceMobile
+import compose.icons.tablericons.Download
+import compose.icons.tablericons.FileText
+import compose.icons.tablericons.Help
+import compose.icons.tablericons.Lock
+import compose.icons.tablericons.Logout
+import compose.icons.tablericons.Moon
+import compose.icons.tablericons.Sun
+import compose.icons.tablericons.Trash
 import mx.nexum.app.core.privacy.PrivacyPolicyConfig
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumNotice
+import mx.nexum.app.core.ui.NexumPasswordToggle
+import mx.nexum.app.core.ui.NexumPill
+import mx.nexum.app.core.ui.NexumPrimaryButton
+import mx.nexum.app.core.ui.NexumSectionTitle
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -55,52 +76,54 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
+
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        MaterialTheme.colorScheme.surface,
-                        MaterialTheme.colorScheme.background
-                    )
-                )
-            )
+            .background(MaterialTheme.colorScheme.background)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .imePadding()
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Text(
-                text = "CONFIGURACIÓN Y SEGURIDAD",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.height(24.dp))
+            Column(modifier = Modifier) {
+                Text(
+                    text = "CONFIGURACIÓN Y SEGURIDAD",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                Text(
+                    text = "Ajustes",
+                    style = MaterialTheme.typography.headlineSmall,
+                    color = MaterialTheme.colorScheme.onBackground
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
 
-            // Theme Switcher & Demo Mode Card
-            SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.primary) {
+            // Apariencia y entorno
+            NexumCard {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
+                        NexumIconBadge(
+                            icon = if (state.isDarkTheme) TablerIcons.Moon else TablerIcons.Sun,
+                            tint = MaterialTheme.colorScheme.primary
+                        )
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Apariencia Aero",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                                text = "Apariencia",
+                                style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
                             Text(
-                                text = if (state.isDarkTheme) "Modo Oscuro Metálico Hi-Fi" else "Modo Claro Luminoso",
+                                text = if (state.isDarkTheme) "Modo oscuro" else "Modo claro",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -110,19 +133,12 @@ fun SettingsScreen(
                             onCheckedChange = { onIntent(SettingsIntent.ToggleTheme(it)) }
                         )
                     }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Text(
-                        text = "Modo Sandbox / Demostrativo: ${state.demoScope.uppercase()}",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
                     if (state.demoBootstrapEnabled) {
                         Spacer(modifier = Modifier.height(12.dp))
                         OutlinedButton(
                             onClick = { onIntent(SettingsIntent.OpenDemo) },
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp)
+                            modifier = Modifier.fillMaxWidth().height(48.dp),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Demo")
                         }
@@ -131,199 +147,96 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-
-            // Legal & Help Navigation Cards
-            SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.secondary) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Text(
-                        text = "Información y Ayuda",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
+            NexumSectionTitle("Información y ayuda")
+            NexumCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = TablerIcons.FileText,
+                        title = "Aviso de Privacidad y Consentimientos",
+                        onClick = { onIntent(SettingsIntent.OpenPrivacy) }
                     )
-                    OutlinedButton(
-                        onClick = { onIntent(SettingsIntent.OpenPrivacy) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("📜 Aviso de Privacidad y Consentimientos")
-                    }
-                    OutlinedButton(
-                        onClick = { onIntent(SettingsIntent.OpenHelp) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("❓ Ayuda, FAQ y Consejos Educativos")
-                    }
-                    OutlinedButton(
-                        onClick = { onIntent(SettingsIntent.OpenReminders) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text("⏰ Recordatorios")
-                    }
+                    SettingsRow(
+                        icon = TablerIcons.Help,
+                        title = "Ayuda, FAQ y Consejos Educativos",
+                        onClick = { onIntent(SettingsIntent.OpenHelp) }
+                    )
+                    SettingsRow(
+                        icon = TablerIcons.Bell,
+                        title = "Recordatorios",
+                        onClick = { onIntent(SettingsIntent.OpenReminders) }
+                    )
                 }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-
-            // Change Password Card
-            SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.tertiary) {
-                Column(
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "Cambiar Contraseña",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
+            NexumSectionTitle("Seguridad y datos")
+            NexumCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 8.dp)) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    SettingsRow(
+                        icon = TablerIcons.Cash,
+                        title = "Ingreso mensual",
+                        onClick = { onIntent(SettingsIntent.OpenIncome) }
                     )
-                    Spacer(modifier = Modifier.height(16.dp))
-
-                    OutlinedTextField(
-                        value = state.currentPassword,
-                        onValueChange = { onIntent(SettingsIntent.CurrentPasswordChanged(it)) },
-                        label = { Text("Contraseña actual") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    SettingsRow(
+                        icon = TablerIcons.DeviceMobile,
+                        title = "Dispositivos y Sesiones Activas",
+                        onClick = { onIntent(SettingsIntent.NavigateToActiveSessions) }
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = state.newPassword,
-                        onValueChange = { onIntent(SettingsIntent.NewPasswordChanged(it)) },
-                        label = { Text("Nueva contraseña (mín. 8 caracteres)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                    SettingsRow(
+                        icon = TablerIcons.Download,
+                        title = "Exportar Mis Datos",
+                        onClick = { onIntent(SettingsIntent.OpenExport) }
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    OutlinedTextField(
-                        value = state.confirmPassword,
-                        onValueChange = { onIntent(SettingsIntent.ConfirmPasswordChanged(it)) },
-                        label = { Text("Confirmar nueva contraseña") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        ),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-
-                    state.errorMessage?.let { error ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = error, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    state.successMessage?.let { success ->
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(text = success, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
-                    }
-
-                    Spacer(modifier = Modifier.height(20.dp))
-                    Button(
-                        onClick = { onIntent(SettingsIntent.SubmitChangePassword) },
-                        enabled = !state.isLoading,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        if (state.isLoading) {
-                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        } else {
-                            Text("Actualizar Contraseña", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
-                        }
-                    }
                 }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
+            NexumSectionTitle("Contraseña")
+            NexumCard {
+                SettingsRow(
+                    icon = TablerIcons.Key,
+                    title = "Cambiar contraseña",
+                    onClick = { onIntent(SettingsIntent.OpenChangePassword) }
+                )
+            }
 
-            // Account Actions Card
-            SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.error) {
+            Spacer(modifier = Modifier.height(20.dp))
+            NexumSectionTitle("Sesión y cuenta")
+            NexumCard {
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Text(
-                        text = "Sesión y Cuenta de Usuario",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
-                    )
-
-                    Button(
-                        onClick = { onIntent(SettingsIntent.NavigateToActiveSessions) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.secondary),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 52.dp)
-                    ) {
-                        Text(
-                            text = "📱 Dispositivos y Sesiones Activas",
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondary,
-                            modifier = Modifier.padding(vertical = 12.dp),
-                            textAlign = TextAlign.Start,
-                            maxLines = 2,
-                            overflow = TextOverflow.Clip
-                        )
-                    }
-
-                    // Export My Data Button
-                    OutlinedButton(
-                        onClick = { onIntent(SettingsIntent.OpenExport) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(48.dp)
-                    ) {
-                        Text("📥 Exportar Mis Datos", fontWeight = FontWeight.Bold)
-                    }
-
                     OutlinedButton(
                         onClick = { onIntent(SettingsIntent.RequestLogout) },
                         enabled = !state.isLoading,
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.primary),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(52.dp)
                     ) {
+                        Icon(TablerIcons.Logout, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
                         Text("Cerrar Sesión", fontWeight = FontWeight.Bold)
                     }
-
-                    // Delete Account Button
                     Button(
                         onClick = { onIntent(SettingsIntent.ShowDeleteAccountDialog) },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error.copy(alpha = 0.12f),
+                            contentColor = MaterialTheme.colorScheme.error
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(48.dp)
+                            .height(52.dp)
                     ) {
-                        Text("⚠️ Eliminar Cuenta", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onError)
+                        Icon(TablerIcons.Trash, contentDescription = null)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Eliminar Cuenta", fontWeight = FontWeight.Bold)
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(24.dp))
         }
 
         if (state.showLogoutDialog) {
@@ -360,9 +273,12 @@ fun SettingsScreen(
         if (state.showDeleteAccountDialog) {
             AlertDialog(
                 onDismissRequest = { onIntent(SettingsIntent.DismissDeleteAccountDialog) },
-                title = { Text("⚠️ Eliminar Cuenta Definitivamente", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
+                title = { Text("Eliminar cuenta definitivamente", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier.verticalScroll(rememberScrollState())
+                    ) {
                         Text("Esta acción programará la eliminación definitiva de tu cuenta. Perderás historial financiero, presupuestos y metas. Se revocarán todas tus sesiones y no podrás recuperar la cuenta. Escribe exactamente 'DELETE_MY_ACCOUNT' e ingresa tu contraseña actual para confirmar.")
                         Text(
                             text = PrivacyPolicyConfig.DELETE_ACCOUNT_INFO_URL,
@@ -413,6 +329,39 @@ fun SettingsScreen(
                 }
             )
         }
+    }
+}
+
+@Composable
+private fun SettingsRow(
+    icon: ImageVector,
+    title: String,
+    onClick: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 56.dp)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        NexumIconBadge(icon = icon, tint = MaterialTheme.colorScheme.primary, size = 36)
+        Spacer(modifier = Modifier.width(12.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Start,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
+        )
+        Icon(
+            imageVector = TablerIcons.ChevronRight,
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 

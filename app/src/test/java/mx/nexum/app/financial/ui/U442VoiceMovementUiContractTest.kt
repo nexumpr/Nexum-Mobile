@@ -78,7 +78,7 @@ class U442VoiceMovementUiContractTest {
         assertTrue(movements.contains("MovementAmountStyle(MaterialTheme.colorScheme.error, \"-\")"))
         assertTrue(movements.contains("MovementAmountStyle(MaterialTheme.colorScheme.secondary, \"\")"))
         assertTrue(movements.contains("MovementAmountStyle(MaterialTheme.colorScheme.onSurfaceVariant, \"\")"))
-        assertTrue(movements.contains("SkeuomorphicCard(accentColor = style.accent)"))
+        assertTrue(movements.contains("SkeuomorphicCard(accentColor = style.accent, onClick = onOpen)"))
         assertTrue(movements.contains("style.prefix"))
         assertTrue(movements.contains("color = style.accent"))
         assertFalse(movements.contains("if (movement.type == \"income\")"))
@@ -89,8 +89,7 @@ class U442VoiceMovementUiContractTest {
         val movements = ui("MovementsScreen.kt")
         val home = ui("FinancialSummaryScreen.kt")
 
-        assertTrue(home.contains("title = \"AHORROS\""))
-        assertTrue(home.contains("accentColor = MaterialTheme.colorScheme.secondary"))
+        assertTrue(home.contains("BalanceCell(\"Ahorro\""))
         assertTrue(movements.contains("\"saving\" -> MovementAmountStyle(MaterialTheme.colorScheme.secondary"))
     }
 }

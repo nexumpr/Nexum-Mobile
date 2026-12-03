@@ -106,6 +106,10 @@ class GuestDemoFinancialRepository(
     override suspend fun getGoals(status: String?, page: Int?, limit: Int?): AuthResult<List<GoalDto>> =
         read({ AuthResult.Success(data.goalsLegacy) }) { delegate.getGoals(status, page, limit) }
 
+    override suspend fun getGoalDetailOleada2(goalId: String): AuthResult<GoalOleada2Dto> = read(
+        { data.goals.firstOrNull { it.id == goalId }?.let { AuthResult.Success(it) } ?: blocked() }
+    ) { delegate.getGoalDetailOleada2(goalId) }
+
     override suspend fun getGoalDetail(goalId: String): AuthResult<GoalDto> = read(
         {
             data.goalsLegacy.firstOrNull { it.id == goalId }
@@ -116,8 +120,20 @@ class GuestDemoFinancialRepository(
     override suspend fun getOnboardingStatus(): AuthResult<OnboardingStatusResponse> =
         read({ AuthResult.Success(data.onboarding) }) { delegate.getOnboardingStatus() }
 
-    override suspend fun completeOnboarding(limitedMode: Boolean): AuthResult<OnboardingStatusResponse> =
-        write { delegate.completeOnboarding(limitedMode) }
+    override suspend fun completeOnboarding(
+        completedSteps: List<String>,
+        microphone: Boolean?,
+        notifications: Boolean?,
+        configured: Boolean?
+    ): AuthResult<OnboardingStatusResponse> =
+        write { delegate.completeOnboarding(completedSteps, microphone, notifications, configured) }
+
+    override suspend fun recordConsentDecision(
+        noticeVersion: String,
+        purpose: String,
+        granted: Boolean
+    ): AuthResult<ConsentItemDto> =
+        write { delegate.recordConsentDecision(noticeVersion, purpose, granted) }
 
     override suspend fun getUserProfile(): AuthResult<UserProfileDto> =
         read({ AuthResult.Success(data.profile) }) { delegate.getUserProfile() }
@@ -158,11 +174,35 @@ class GuestDemoFinancialRepository(
     ): AuthResult<List<MovementOleada2Dto>> =
         read({ AuthResult.Success(data.movements) }) { delegate.getMovementsOleada2(limit, cursor, type, from, to) }
 
+    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?, from: String?, to: String?): AuthResult<MovementsPage> =
+        read({ AuthResult.Success(MovementsPage(data.movements.filter { type == null || it.type.equals(type, ignoreCase = true) }, null)) }) {
+            delegate.getMovementsPage(limit, cursor, type, from, to)
+        }
+
+    override suspend fun getRecurringPaymentDetailOleada2(recurringPaymentId: String): AuthResult<RecurringDetail> =
+        read({ data.recurring.firstOrNull { it.id == recurringPaymentId }?.let { AuthResult.Success(RecurringDetail(it, "\"v${it.version}\"")) } ?: AuthResult.Failure(mx.nexum.app.auth.data.AuthError(mx.nexum.app.auth.data.AuthErrorKind.NOT_FOUND, "Pago demo no encontrado.")) }) {
+            delegate.getRecurringPaymentDetailOleada2(recurringPaymentId)
+        }
+
+    override suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
+        read({ data.movements.firstOrNull { it.id == movementId }?.let { AuthResult.Success(MovementDetail(it, "\"v${it.version}\"")) } ?: AuthResult.Failure(mx.nexum.app.auth.data.AuthError(mx.nexum.app.auth.data.AuthErrorKind.NOT_FOUND, "Movimiento demo no encontrado.")) }) {
+            delegate.getMovementDetailOleada2(movementId)
+        }
+
+    override suspend fun updateMovementOleada2(
+        movementId: String,
+        ifMatch: String,
+        patch: mx.nexum.app.financial.data.dto.MovementPatchRequest
+    ): AuthResult<MovementOleada2Dto> = write { delegate.updateMovementOleada2(movementId, ifMatch, patch) }
+
     override suspend fun getMovementsForStreak(
         pageSize: Int,
         maxPages: Int
     ): AuthResult<List<MovementOleada2Dto>> =
         read({ AuthResult.Success(data.movements) }) { delegate.getMovementsForStreak(pageSize, maxPages) }
+
+    override suspend fun getAllRecurringPaymentsOleada2(active: Boolean?, type: String?): AuthResult<List<RecurringPaymentOleada2Dto>> =
+        read({ AuthResult.Success(data.recurring) }) { delegate.getAllRecurringPaymentsOleada2(active, type) }
 
     override suspend fun getRecurringPaymentsOleada2(
         limit: Int?,
@@ -238,9 +278,8 @@ class GuestDemoFinancialRepository(
         read({ AuthResult.Success(data.notificationPreferences) }) { delegate.getNotificationPreferences() }
 
     override suspend fun updateNotificationPreferences(
-        request: mx.nexum.app.financial.data.dto.UpdateNotificationPreferencesRequest,
-        ifMatch: String?
-    ): AuthResult<NotificationPreferencesDto> = write { delegate.updateNotificationPreferences(request, ifMatch) }
+        request: mx.nexum.app.financial.data.dto.UpdateNotificationPreferencesRequest
+    ): AuthResult<NotificationPreferencesDto> = write { delegate.updateNotificationPreferences(request) }
 
     override suspend fun registerPushToken(
         token: String,

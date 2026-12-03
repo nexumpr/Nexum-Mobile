@@ -95,10 +95,11 @@ class U440RegisterFixContractTest {
     fun terminosMuestranTextoCompletoYNoRecortan() {
         val screen = authUi("RegisterScreen.kt")
 
-        assertTrue(screen.contains("text = \"Ver Términos y Condiciones en la web\""))
-        assertTrue(screen.contains("softWrap = true"))
+        assertTrue(screen.contains("text = \"Ver Términos y Condiciones en la web (información complementaria)\""))
+        // Enlaces como Text clicable con ancho completo: el texto se ajusta en varias lineas sin recortarse por contentPadding.
         assertTrue(screen.contains("Column(modifier = Modifier.weight(1f).padding(top = 4.dp))"))
-        assertTrue(screen.contains("defaultMinSize(minHeight = 32.dp)"))
+        assertTrue(screen.contains(".fillMaxWidth()"))
+        assertTrue(screen.contains(".padding(vertical = 10.dp)"))
         assertFalse(screen.contains("Modifier.height(32.dp)"))
         assertFalse(screen.contains("maxLines = 1"))
         assertFalse(screen.contains("TextOverflow.Ellipsis"))

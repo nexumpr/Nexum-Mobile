@@ -96,7 +96,8 @@ class AuthRepositoryRefreshTest {
             override suspend fun refresh(request: RefreshRequest): RefreshResponse {
                 apiCalled = true
                 assertEquals("old-refresh", request.refreshToken)
-                assertEquals("session-123", request.deviceId)
+                // deviceId es opcional y el de login es aleatorio por instalacion: enviar el id de sesion producia 401 en el backend.
+                assertNull(request.deviceId)
                 return RefreshResponse(
                     accessToken = "new-access-jwt",
                     refreshToken = "new-refresh-token",

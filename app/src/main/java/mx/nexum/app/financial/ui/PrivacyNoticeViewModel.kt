@@ -16,12 +16,18 @@ data class PrivacyNoticeUiState(
     val consents: List<ConsentItemDto> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
-    val successMessage: String? = null
-) : UiState
+    val successMessage: String? = null,
+    val pendingPurpose: String? = null
+) : UiState {
+    /** Última decisión registrada por finalidad (el historial es inmutable y se ordena por recordedAt). */
+    fun latestConsent(purpose: String): ConsentItemDto? =
+        consents.filter { it.purpose == purpose }.maxByOrNull { it.recordedAt }
+}
 
 sealed interface PrivacyNoticeIntent : UiIntent {
     data object LoadData : PrivacyNoticeIntent
     data class AcceptConsent(val noticeVersion: String) : PrivacyNoticeIntent
+    data class SetConsent(val purpose: String, val granted: Boolean) : PrivacyNoticeIntent
 }
 
 @Suppress("unused")
@@ -45,6 +51,7 @@ class PrivacyNoticeViewModel(
         when (intent) {
             PrivacyNoticeIntent.LoadData -> loadData()
             is PrivacyNoticeIntent.AcceptConsent -> acceptConsent(intent.noticeVersion)
+            is PrivacyNoticeIntent.SetConsent -> setConsent(intent.purpose, intent.granted)
         }
     }
 
@@ -67,17 +74,22 @@ class PrivacyNoticeViewModel(
             val notice = (noticeResult as? AuthResult.Success)?.data
             val consents = (consentsResult as? AuthResult.Success)?.data ?: emptyList()
 
+            val noticeError = (noticeResult as? AuthResult.Failure)?.error?.message
             setState {
                 copy(
                     isLoading = false,
-                    notice = notice,
-                    consents = consents
+                    notice = notice ?: this.notice,
+                    consents = consents,
+                    errorMessage = if (notice == null && this.notice == null) {
+                        noticeError ?: "No fue posible cargar el aviso de privacidad vigente."
+                    } else null
                 )
             }
         }
     }
 
     private fun acceptConsent(noticeVersion: String) {
+        if (currentState.isLoading || currentState.notice?.version != noticeVersion) return
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null) }
             when (val result = financialRepository.recordConsent(noticeVersion)) {
@@ -89,6 +101,27 @@ class PrivacyNoticeViewModel(
                 is AuthResult.Failure -> {
                     setState { copy(isLoading = false, errorMessage = result.error.message) }
                 }
+            }
+        }
+    }
+
+    /** decisión explícita por finalidad con la versión realmente consultada del aviso vigente. */
+    private fun setConsent(purpose: String, granted: Boolean) {
+        val version = currentState.notice?.version
+        if (currentState.isLoading || currentState.pendingPurpose != null) return
+        if (version == null) {
+            setState { copy(errorMessage = "No hay un aviso vigente cargado. Reintenta para registrar tu decisión.") }
+            return
+        }
+        viewModelScope.launch {
+            setState { copy(pendingPurpose = purpose, errorMessage = null, successMessage = null) }
+            when (val result = financialRepository.recordConsentDecision(version, purpose, granted)) {
+                is AuthResult.Success -> {
+                    setState { copy(pendingPurpose = null) }
+                    emitEffect(PrivacyNoticeEffect.ShowToast("Decisión registrada."))
+                    loadData()
+                }
+                is AuthResult.Failure -> setState { copy(pendingPurpose = null, errorMessage = result.error.message) }
             }
         }
     }

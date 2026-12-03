@@ -28,28 +28,30 @@ data class PageOfFrequencyResponse(
     @SerializedName("items") val items: List<FrequencyDto>
 )
 
-// NEXUM-E021: Bootstrap DTOs
+// NEXUM-E021: Bootstrap DTOs (contrato: profile, financialSummary, catalogVersion)
 data class BootstrapResponse(
     @SerializedName("profile") val profile: BootstrapProfileDto?,
-    @SerializedName("summary") val summary: BootstrapSummaryDto?,
-    @SerializedName("streak") val streak: Map<String, Any>?,
-    @SerializedName("config") val config: Map<String, Any>?,
-    @SerializedName("counts") val counts: Map<String, Int>?
+    @SerializedName("financialSummary") val financialSummary: BootstrapSummaryDto?,
+    @SerializedName("catalogVersion") val catalogVersion: String?
 )
 
 data class BootstrapProfileDto(
     @SerializedName("id") val id: String,
-    @SerializedName("name") val name: String,
     @SerializedName("email") val email: String,
-    @SerializedName("emailVerified") val emailVerified: Boolean
+    @SerializedName("displayName") val displayName: String,
+    @SerializedName("emailVerified") val emailVerified: Boolean,
+    @SerializedName("createdAt") val createdAt: String? = null,
+    @SerializedName("version") val version: Int? = null
 )
 
 data class BootstrapSummaryDto(
-    @SerializedName("income") val income: Double,
-    @SerializedName("fixedExpenses") val fixedExpenses: Double,
-    @SerializedName("variableExpenses") val variableExpenses: Double,
-    @SerializedName("savings") val savings: Double,
-    @SerializedName("available") val available: Double
+    @SerializedName("period") val period: String,
+    @SerializedName("currency") val currency: String,
+    @SerializedName("income") val income: String,
+    @SerializedName("expenses") val expenses: String,
+    @SerializedName("savings") val savings: String,
+    @SerializedName("net") val net: String,
+    @SerializedName("asOf") val asOf: String
 )
 
 // Units 360, 370, 380: Income & Financial Summary DTOs
@@ -66,13 +68,51 @@ data class UpdateIncomeRequest(
     @SerializedName("currency") val currency: String = "MXN"
 )
 
+/**
+ * Resumen financiero. Los campos *Exact provienen literalmente de E026/E051 (decimales exactos como String);
+ * los Double heredados solo existen para datos demo y pruebas antiguas y nunca se calculan localmente.
+ */
 data class FinancialSummaryResponse(
     @SerializedName(value = "income", alternate = ["incomeEquivalent"]) val income: Double = 0.0,
     @SerializedName(value = "fixedExpenses", alternate = ["recurringFixedEstimate"]) val fixedExpenses: Double = 0.0,
     @SerializedName(value = "variableExpenses", alternate = ["antExpenses"]) val variableExpenses: Double = 0.0,
     @SerializedName(value = "savings", alternate = ["goalReservations"]) val savings: Double = 0.0,
     @SerializedName(value = "available", alternate = ["availableEstimate"]) val available: Double = 0.0,
-    @SerializedName("currency") val currency: String? = null
+    @SerializedName("currency") val currency: String? = null,
+    val period: String? = null,
+    val asOf: String? = null,
+    val incomeExact: String? = null,
+    val expensesExact: String? = null,
+    val savingsExact: String? = null,
+    val netExact: String? = null
+) {
+    /** Valor exacto del servidor; null si es inválido (no se sustituye por 0). El legado Double solo aplica si no hay cadena exacta. */
+    private fun exact(value: String?, legacy: Double): java.math.BigDecimal? =
+        if (value != null) value.toBigDecimalOrNull()
+        else if (legacy.isNaN() || legacy.isInfinite()) null
+        else java.math.BigDecimal.valueOf(legacy)
+
+    /** Ingresos reales registrados en el periodo (no es el ingreso habitual configurado). */
+    val incomeAmount: java.math.BigDecimal? get() = exact(incomeExact, income)
+    /** Gastos efectivamente registrados (los pagos programados no pagados no se incluyen). */
+    val expensesAmount: java.math.BigDecimal? get() = exact(expensesExact, fixedExpenses + variableExpenses)
+    val savingsAmount: java.math.BigDecimal? get() = exact(savingsExact, savings)
+    /** Saldo neto del servidor; puede ser negativo. */
+    val netAmount: java.math.BigDecimal? get() = exact(netExact, available)
+}
+
+fun FinancialSummaryOleada3Dto.toSummaryResponse(): FinancialSummaryResponse = FinancialSummaryResponse(
+    income = income.toDoubleOrNull() ?: Double.NaN,
+    fixedExpenses = expenses.toDoubleOrNull() ?: Double.NaN,
+    savings = savings.toDoubleOrNull() ?: Double.NaN,
+    available = net.toDoubleOrNull() ?: Double.NaN,
+    currency = currency,
+    period = period,
+    asOf = asOf,
+    incomeExact = income,
+    expensesExact = expenses,
+    savingsExact = savings,
+    netExact = net
 )
 
 // Units 390, 400, 410, 420, 320: Movements DTOs
@@ -177,15 +217,30 @@ data class CreateGoalResponse(
     @SerializedName("progressPercent") val progressPercent: Double
 )
 
-// Units 300, 310: Onboarding DTOs (NEXUM-E018 & NEXUM-E019)
+// E018/E019: onboarding canónico
+object OnboardingSteps {
+    const val PROFILE = "profile"
+    const val INCOME = "income"
+    const val PRIVACY = "privacy"
+    const val PERMISSIONS = "permissions"
+    val ALL = listOf(PROFILE, INCOME, PRIVACY, PERMISSIONS)
+}
+
 data class OnboardingStatusResponse(
-    @SerializedName("stepsCompleted") val stepsCompleted: List<String>,
-    @SerializedName("finishedAt") val finishedAt: String?
+    @SerializedName("completedSteps") val completedSteps: List<String> = emptyList(),
+    @SerializedName("done") val done: Boolean = false,
+    @SerializedName("version") val version: Int = 1,
+    @SerializedName("microphone") val microphone: Boolean? = null,
+    @SerializedName("notifications") val notifications: Boolean? = null,
+    @SerializedName("configured") val configured: Boolean? = null,
+    @SerializedName("completedAt") val completedAt: String? = null
 )
 
 data class UpdateOnboardingRequest(
-    @SerializedName("completed") val completed: Boolean = true,
-    @SerializedName("limitedMode") val limitedMode: Boolean = false
+    @SerializedName("completedSteps") val completedSteps: List<String>,
+    @SerializedName("microphone") val microphone: Boolean? = null,
+    @SerializedName("notifications") val notifications: Boolean? = null,
+    @SerializedName("configured") val configured: Boolean? = null
 )
 
 // Oleada 1 DTOs (E012, E013, E015, E016, E017, E068, E069, E070, E071)
@@ -202,22 +257,40 @@ data class UpdateProfileRequest(
     @SerializedName("displayName") val displayName: String
 )
 
+/** Contrato PrivacyNotice: version, effectiveAt, text, url, content (opcional), requiresAcceptance. */
 data class PrivacyNoticeDto(
     @SerializedName("version") val version: String,
-    @SerializedName("title") val title: String,
-    @SerializedName("body") val body: String,
-    @SerializedName("publishedAt") val publishedAt: String
+    @SerializedName("title") val title: String? = null,
+    @SerializedName(value = "body", alternate = ["content"]) val body: String? = null,
+    @SerializedName(value = "publishedAt", alternate = ["effectiveAt"]) val publishedAt: String? = null,
+    @SerializedName("text") val text: String? = null,
+    @SerializedName("url") val url: String? = null,
+    @SerializedName("requiresAcceptance") val requiresAcceptance: Boolean? = null
 )
 
+object ConsentPurpose {
+    const val PRIVACY_NOTICE = "privacyNotice"
+    const val NOTIFICATIONS = "notifications"
+    const val ANALYTICS = "analytics"
+}
+
 data class ConsentItemDto(
+    @SerializedName("id") val id: String? = null,
     @SerializedName("noticeVersion") val noticeVersion: String,
-    @SerializedName("acceptedAt") val acceptedAt: String,
-    @SerializedName("source") val source: String
+    @SerializedName("purpose") val purpose: String,
+    @SerializedName("granted") val granted: Boolean,
+    @SerializedName("recordedAt") val recordedAt: String
+)
+
+data class PageOfConsentResponse(
+    @SerializedName("items") val items: List<ConsentItemDto> = emptyList(),
+    @SerializedName("nextCursor") val nextCursor: String? = null
 )
 
 data class RecordConsentRequest(
     @SerializedName("noticeVersion") val noticeVersion: String,
-    @SerializedName("accepted") val accepted: Boolean = true
+    @SerializedName("purpose") val purpose: String,
+    @SerializedName("granted") val granted: Boolean
 )
 
 data class PreferencesDto(
@@ -281,6 +354,13 @@ data class MovementOleada2Dto(
     @SerializedName("version") val version: Int,
     @SerializedName("contributionId") val contributionId: String? = null,
     @SerializedName("recurringPaymentId") val recurringPaymentId: String? = null
+)
+
+/** E030: solo categoryId, description y occurredAt son editables; monto, moneda y tipo no se envían. */
+data class MovementPatchRequest(
+    @SerializedName("categoryId") val categoryId: String? = null,
+    @SerializedName("description") val description: String? = null,
+    @SerializedName("occurredAt") val occurredAt: String? = null
 )
 
 data class MovementsListResponse(

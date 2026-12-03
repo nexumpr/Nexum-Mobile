@@ -32,6 +32,16 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Mail
+import compose.icons.tablericons.School
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.NexumSectionTitle
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -47,119 +57,84 @@ fun HelpEducationScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.TopStart)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.tertiary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
             Text(
                 text = "AYUDA Y EDUCACIÓN",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            Text(
+                text = "Centro de ayuda",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Spacer(modifier = Modifier.height(12.dp))
 
             if (state.isLoading) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando ayuda…")
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
-                    // Contact, Complaints & Suggestions Card
                     item {
-                        Surface(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable {
-                                    val intent = Intent(Intent.ACTION_SENDTO).apply {
-                                        data = Uri.parse("mailto:privacidadNexum@gmail.com")
-                                        putExtra(Intent.EXTRA_SUBJECT, "Queja / Sugerencia - Nexum Mobile")
-                                    }
-                                    try {
-                                        context.startActivity(Intent.createChooser(intent, "Enviar correo a Nexum"))
-                                    } catch (_: Exception) {}
-                                },
-                            shape = RoundedCornerShape(18.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.85f),
-                            tonalElevation = 6.dp
+                        NexumCard(
+                            accent = MaterialTheme.colorScheme.primary,
+                            onClick = {
+                                val intent = Intent(Intent.ACTION_SENDTO).apply {
+                                    data = Uri.parse("mailto:privacidadNexum@gmail.com")
+                                    putExtra(Intent.EXTRA_SUBJECT, "Queja / Sugerencia - Nexum Mobile")
+                                }
+                                try {
+                                    context.startActivity(Intent.createChooser(intent, "Enviar correo a Nexum"))
+                                } catch (_: Exception) {}
+                            }
                         ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = "📩 Quejas, Sugerencias y Atención a Privacidad",
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer
-                                )
-                                Spacer(modifier = Modifier.height(6.dp))
-                                Text(
-                                    text = "Si tienes alguna duda, queja o sugerencia sobre el servicio o la privacidad de tus datos, contáctanos directamente en:",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f)
-                                )
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(
-                                    text = "privacidadNexum@gmail.com ↗",
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        textDecoration = TextDecoration.Underline
-                                    ),
-                                    color = MaterialTheme.colorScheme.primary
-                                )
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                NexumIconBadge(icon = TablerIcons.Mail, tint = MaterialTheme.colorScheme.primary)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = "Quejas, Sugerencias y Atención a Privacidad",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Spacer(modifier = Modifier.height(6.dp))
+                                    Text(
+                                        text = "Si tienes alguna duda, queja o sugerencia sobre el servicio o la privacidad de tus datos, contáctanos directamente en:",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "privacidadNexum@gmail.com",
+                                        style = MaterialTheme.typography.titleSmall.copy(
+                                            fontWeight = FontWeight.Bold,
+                                            textDecoration = TextDecoration.Underline
+                                        ),
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
                             }
                         }
                     }
 
                     state.errorMessage?.let { message ->
                         item {
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(18.dp),
-                                color = MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.85f),
-                                tonalElevation = 6.dp
-                            ) {
-                                Column(modifier = Modifier.padding(16.dp)) {
-                                    Text(
-                                        text = message,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onErrorContainer
-                                    )
-                                    Spacer(modifier = Modifier.height(8.dp))
-                                    Button(onClick = { onIntent(HelpEducationIntent.RetryHelpData) }) {
-                                        Text("Reintentar")
-                                    }
-                                }
-                            }
+                            NexumErrorState(
+                                message = message,
+                                onRetry = { onIntent(HelpEducationIntent.RetryHelpData) }
+                            )
                         }
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Preguntas Frecuentes (FAQ)",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.secondary
-                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        NexumSectionTitle("Preguntas Frecuentes (FAQ)")
                     }
                     if (state.hasLoaded && state.faqs.isEmpty()) {
                         item {
@@ -171,13 +146,8 @@ fun HelpEducationScreen(
                         }
                     }
                     items(state.faqs) { faq ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            tonalElevation = 4.dp
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
+                        NexumCard {
+                            Column(modifier = Modifier.fillMaxWidth()) {
                                 Text(text = faq.question, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
                                 Spacer(modifier = Modifier.height(4.dp))
                                 Text(text = faq.answer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -186,12 +156,8 @@ fun HelpEducationScreen(
                     }
 
                     item {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Text(
-                            text = "Consejos Financieros",
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.tertiary
-                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        NexumSectionTitle("Consejos Financieros")
                     }
                     if (state.hasLoaded && state.tips.isEmpty()) {
                         item {
@@ -203,16 +169,14 @@ fun HelpEducationScreen(
                         }
                     }
                     items(state.tips) { tip ->
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                            tonalElevation = 4.dp
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(text = tip.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(text = tip.content.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        NexumCard {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Top) {
+                                NexumIconBadge(icon = TablerIcons.School, tint = MaterialTheme.colorScheme.tertiary, size = 36)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(text = tip.title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold), color = MaterialTheme.colorScheme.onSurface)
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Text(text = tip.content.orEmpty(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                             }
                         }
                     }

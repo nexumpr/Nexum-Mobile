@@ -41,7 +41,7 @@ class V606GoalContributionComposeTest {
         composeTestRule.waitForIdle()
 
         composeTestRule.onNodeWithText("Aportación a metas").assertIsDisplayed()
-        composeTestRule.onNodeWithText("Vista previa E043").assertIsDisplayed()
+        composeTestRule.onNodeWithText("Vista previa").assertIsDisplayed()
         composeTestRule.onNodeWithText("• Meta Sintética: 100.00").assertIsDisplayed()
         composeTestRule.onNodeWithText("Confirmable: Sí").assertIsDisplayed()
         composeTestRule.onNodeWithText("Confirmar aportación").assertIsEnabled()

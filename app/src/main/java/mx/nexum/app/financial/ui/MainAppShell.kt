@@ -19,7 +19,24 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -30,9 +47,7 @@ import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -77,6 +92,9 @@ import mx.nexum.app.auth.data.SharedTokenStorage
 import mx.nexum.app.auth.data.TokenStorage
 import mx.nexum.app.auth.data.network.NetworkModule
 import mx.nexum.app.auth.ui.ActiveSessionsScreen
+import mx.nexum.app.auth.ui.AuthEffect
+import mx.nexum.app.auth.ui.ChangePasswordScreen
+import mx.nexum.app.auth.ui.ChangePasswordViewModel
 import mx.nexum.app.auth.ui.ConfirmEmailVerificationIntent
 import mx.nexum.app.auth.ui.ConfirmEmailVerificationScreen
 import mx.nexum.app.auth.ui.ConfirmEmailVerificationViewModel
@@ -133,6 +151,8 @@ class FinancialViewModelFactory(
             modelClass.isAssignableFrom(RecurringPaymentsViewModel::class.java) -> RecurringPaymentsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(GoalsViewModel::class.java) -> GoalsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(BudgetsViewModel::class.java) -> BudgetsViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(IncomeViewModel::class.java) -> IncomeViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(OnboardingViewModel::class.java) -> OnboardingViewModel(financialRepository) as T
             modelClass.isAssignableFrom(ProfileViewModel::class.java) -> ProfileViewModel(financialRepository) as T
             modelClass.isAssignableFrom(PrivacyNoticeViewModel::class.java) -> PrivacyNoticeViewModel(financialRepository) as T
             modelClass.isAssignableFrom(HelpEducationViewModel::class.java) -> HelpEducationViewModel(financialRepository) as T
@@ -165,7 +185,7 @@ private fun hasActiveNetwork(context: Context): Boolean = try {
 @Composable
 fun MainAppShell(
     modifier: Modifier = Modifier,
-    isDarkTheme: Boolean = true,
+    isDarkTheme: Boolean = false,
     onThemeChanged: (Boolean) -> Unit = {},
     onLogout: () -> Unit = {},
     demoSession: DemoSessionController? = null,
@@ -262,6 +282,8 @@ fun MainAppShell(
     val analyticsViewModel: AnalyticsViewModel = viewModel(factory = factory)
     val notificationsViewModel: NotificationsViewModel = viewModel(factory = factory)
     val remindersViewModel: RemindersViewModel = viewModel(factory = factory)
+    val incomeViewModel: IncomeViewModel = viewModel(factory = factory)
+    val onboardingViewModel: OnboardingViewModel = viewModel(factory = factory)
     val profileViewModel: ProfileViewModel = viewModel(factory = factory)
     val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
     val privacyViewModel: PrivacyNoticeViewModel = viewModel(factory = factory)
@@ -284,6 +306,8 @@ fun MainAppShell(
     }
 
     val sessionsViewModel: SessionsViewModel = viewModel { SessionsViewModel(authRepository) }
+    val changePasswordViewModel: ChangePasswordViewModel = viewModel { ChangePasswordViewModel(authRepository) }
+    val changePasswordState by changePasswordViewModel.state.collectAsState()
     val emailVerificationViewModel: EmailVerificationViewModel = viewModel { EmailVerificationViewModel(authRepository, SharedTokenStorage.instance) }
     val confirmEmailVerificationViewModel: ConfirmEmailVerificationViewModel = viewModel { ConfirmEmailVerificationViewModel(authRepository, SharedTokenStorage.instance) }
 
@@ -345,6 +369,7 @@ fun MainAppShell(
     val analyticsState by analyticsViewModel.uiState.collectAsState()
     val notificationsState by notificationsViewModel.uiState.collectAsState()
     val remindersState by remindersViewModel.uiState.collectAsState()
+    val incomeState by incomeViewModel.uiState.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
     val privacyState by privacyViewModel.uiState.collectAsState()
@@ -383,10 +408,78 @@ fun MainAppShell(
         }
     }
 
+    // arranque autenticado. Siembra el resumen sin tratar un fallo como sesión inválida.
+    var catalogVersion by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(financialRepository, guestDemo) {
+        if (guestDemo || tokenStorage.current() == null) return@LaunchedEffect
+        val boot = runCatching { financialRepository.getBootstrap() }.getOrNull()
+        if (boot is AuthResult.Success) {
+            catalogVersion = boot.data.catalogVersion
+            boot.data.financialSummary?.let { summaryViewModel.seedFromBootstrap(it) }
+        }
+    }
+
+    // onboarding guiado, descartable (no bloquea el acceso).
+    val onboardingState by onboardingViewModel.uiState.collectAsState()
+    LaunchedEffect(onboardingState.loaded, onboardingState.done) {
+        if (!guestDemo && onboardingState.loaded && !onboardingState.done && activeOverlay == null) {
+            activeOverlay = "onboarding"
+        }
+    }
+    LaunchedEffect(onboardingViewModel) {
+        onboardingViewModel.effects.collect { effect ->
+            if (effect is OnboardingEffect.NavigateToHome && activeOverlay == "onboarding") activeOverlay = null
+        }
+    }
+
+    // Propagación centralizada: solo mutaciones confirmadas por el backend; sin polling.
+    LaunchedEffect(Unit) {
+        FinancialMutationBus.events.collect { m ->
+            summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary)
+            when (m.kind) {
+                MutationKind.MOVEMENT, MutationKind.RECURRING_PAYMENT -> {
+                    analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                    budgetsViewModel.loadBudgets()
+                    if (m.source != "movements") movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                    if (m.kind == MutationKind.RECURRING_PAYMENT) recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
+                }
+                MutationKind.INCOME -> analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                MutationKind.CONTRIBUTION, MutationKind.GOAL -> if (m.source != "goals") goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                MutationKind.BUDGETS, MutationKind.RECURRING -> {}
+            }
+        }
+    }
+
+    LaunchedEffect(incomeViewModel) {
+        incomeViewModel.effects.collect { effect ->
+            if (effect is IncomeEffect.ShowToast) {
+                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary)
+            }
+        }
+    }
+
+    LaunchedEffect(changePasswordViewModel) {
+        changePasswordViewModel.effects.collect { effect ->
+            when (effect) {
+                is AuthEffect.NavigateToApp -> activeOverlay = null
+                is AuthEffect.NavigateToLogin -> {
+                    activeOverlay = null
+                    streakStore.clear()
+                    exitDemo()
+                    onLogout()
+                }
+                is AuthEffect.ShowSnackbar -> Toast.makeText(context, effect.message, Toast.LENGTH_LONG).show()
+                else -> Unit
+            }
+        }
+    }
+
     LaunchedEffect(settingsViewModel) {
         settingsViewModel.effects.collect { effect ->
             when (effect) {
                 SettingsEffect.NavigateToLogin -> {
+                    FinancialMutationBus.reset()
                     streakStore.clear()
                     exitDemo()
                     onLogout()
@@ -407,6 +500,11 @@ fun MainAppShell(
                 SettingsEffect.NavigateToExport -> {
                     profileViewModel.onIntent(ProfileIntent.OpenExport)
                     activeOverlay = "export"
+                }
+                SettingsEffect.NavigateToChangePassword -> activeOverlay = "change_password"
+                SettingsEffect.NavigateToIncome -> {
+                    incomeViewModel.onIntent(IncomeIntent.LoadIncome)
+                    activeOverlay = "income"
                 }
                 SettingsEffect.NavigateToActiveSessions -> {
                     sessionsViewModel.onIntent(SessionsIntent.LoadSessions)
@@ -446,6 +544,13 @@ fun MainAppShell(
         }
     }
 
+    // Al cerrar la verificación de correo se recarga el perfil para reflejar el estado real del servidor.
+    var previousOverlay by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(activeOverlay) {
+        if (previousOverlay == "confirm_email" && activeOverlay == null) profileViewModel.loadProfile()
+        previousOverlay = activeOverlay
+    }
+
     LaunchedEffect(goalsViewModel) {
         goalsViewModel.effects.collect { effect ->
             if (effect is GoalsEffect.ContributionCommitted) {
@@ -473,80 +578,36 @@ fun MainAppShell(
     Scaffold(
         modifier = modifier,
         bottomBar = {
-            Column {
-                // Chrome Metallic Top Bezel Line
-                Box(
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shadowElevation = 16.dp,
+                shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
+            ) {
+                Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(2.dp)
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xFF64748B),
-                                    Color(0xFFE2E8F0),
-                                    Color(0xFF64748B)
-                                )
-                            )
-                        )
-                )
-                NavigationBar(
-                    containerColor = Color(0xFF141722), // Brushed titanium surface
-                    contentColor = MaterialTheme.colorScheme.primary,
-                    tonalElevation = 12.dp
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(horizontal = 6.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val tabs = listOf(
-                        MainTab.Summary,
-                        MainTab.Movements,
-                        MainTab.Recurring,
-                        MainTab.Goals,
-                        MainTab.Budgets,
-                        MainTab.Analytics,
-                        MainTab.Profile
-                    )
-                    tabs.forEachIndexed { index, tab ->
-                        NavigationBarItem(
-                            icon = {
-                                Icon(
-                                    imageVector = tab.icon,
-                                    contentDescription = tab.title,
-                                    modifier = Modifier.size(24.dp)
-                                )
-                            },
-                            label = null,
-                            alwaysShowLabel = false,
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            colors = NavigationBarItemDefaults.colors(
-                                selectedIconColor = Color(0xFF0EA5E9),
-                                unselectedIconColor = Color(0xFF94A3B8),
-                                selectedTextColor = Color(0xFF0EA5E9),
-                                unselectedTextColor = Color(0xFF94A3B8),
-                                indicatorColor = Color(0xFF1E2433)
-                            )
-                        )
-                        if (index == 2) {
-                            NavigationBarItem(
-                                icon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Mic,
-                                        contentDescription = "Registrar por voz",
-                                        modifier = Modifier.size(24.dp)
-                                    )
-                                },
-                                label = null,
-                                alwaysShowLabel = false,
-                                selected = activeOverlay == "voice",
-                                onClick = ::openVoiceOverlay,
-                                colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = MaterialTheme.colorScheme.primary,
-                                    unselectedIconColor = MaterialTheme.colorScheme.primary,
-                                    selectedTextColor = MaterialTheme.colorScheme.primary,
-                                    unselectedTextColor = MaterialTheme.colorScheme.primary,
-                                    indicatorColor = MaterialTheme.colorScheme.secondaryContainer
-                                )
-                            )
+                    NexumNavItem(MainTab.Summary, selectedTab == MainTab.Summary, { selectedTab = MainTab.Summary }, Modifier.weight(1f))
+                    NexumNavItem(MainTab.Movements, selectedTab == MainTab.Movements, { selectedTab = MainTab.Movements }, Modifier.weight(1f))
+                    Box(modifier = Modifier.weight(1.1f), contentAlignment = Alignment.Center) {
+                        Surface(
+                            onClick = ::openVoiceOverlay,
+                            modifier = Modifier.offset(y = (-14).dp).size(58.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shadowElevation = 10.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(imageVector = Icons.Default.Mic, contentDescription = "Registrar por voz", modifier = Modifier.size(28.dp))
+                            }
                         }
                     }
+                    NexumNavItem(MainTab.Goals, selectedTab == MainTab.Goals || selectedTab == MainTab.Budgets, { if (selectedTab != MainTab.Budgets) selectedTab = MainTab.Goals }, Modifier.weight(1f))
+                    NexumNavItem(MainTab.Analytics, selectedTab == MainTab.Analytics, { selectedTab = MainTab.Analytics }, Modifier.weight(1f))
                 }
             }
         }
@@ -556,6 +617,31 @@ fun MainAppShell(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            Column(Modifier.fillMaxSize()) {
+            NexumTopBar(
+                title = when (selectedTab) {
+                    MainTab.Recurring -> "Pagos recurrentes"
+                    MainTab.Profile -> "Perfil"
+                    MainTab.Settings -> "Ajustes"
+                    else -> null
+                },
+                greeting = if (guestDemo) "Invitado" else profileState.displayName,
+                onBack = if (selectedTab in listOf(MainTab.Recurring, MainTab.Profile, MainTab.Settings)) ({ selectedTab = MainTab.Summary }) else null,
+                onNotifications = {
+                    notificationsViewModel.loadNotifications()
+                    activeOverlay = "notifications"
+                },
+                onProfile = { selectedTab = MainTab.Profile },
+                onSettings = { selectedTab = MainTab.Settings }
+            )
+            if (selectedTab == MainTab.Goals || selectedTab == MainTab.Budgets) {
+                NexumSegmentedSwitch(
+                    options = listOf("Metas", "Presupuestos"),
+                    selectedIndex = if (selectedTab == MainTab.Goals) 0 else 1,
+                    onSelect = { selectedTab = if (it == 0) MainTab.Goals else MainTab.Budgets }
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
@@ -573,8 +659,14 @@ fun MainAppShell(
                         guestDemo = guestDemo,
                         streakCelebrationKey = homeStreakCelebrationKey,
                         onOpenSettings = { selectedTab = MainTab.Settings },
+                        onOpenVoice = ::openVoiceOverlay,
+                        onAddExpense = { openManualMovementDialog = true; selectedTab = MainTab.Movements },
+                        onOpenRecurring = { selectedTab = MainTab.Recurring },
+                        onOpenAnalytics = { selectedTab = MainTab.Analytics },
+                        onOpenMovements = { selectedTab = MainTab.Movements },
                         onCreateAccount = { exitDemo(DemoExitTarget.REGISTER) },
-                        onExitDemo = { exitDemo(DemoExitTarget.LOGIN) }
+                        onExitDemo = { exitDemo(DemoExitTarget.LOGIN) },
+                        onRetry = { summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary) }
                     )
                     MainTab.Movements -> {
                         val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
@@ -606,7 +698,10 @@ fun MainAppShell(
                                     type = "expense"
                                 )
                             )
-                        }
+                        },
+                        expenseSaving = movementsState.isSaving,
+                        expenseSuccessCount = movementsState.successCount,
+                        expenseError = movementsState.errorMessage
                     )
                     MainTab.Analytics -> AnalyticsScreen(state = analyticsState, onIntent = analyticsViewModel::onIntent)
                     MainTab.Profile -> ProfileScreen(
@@ -620,36 +715,47 @@ fun MainAppShell(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.TopEnd
-            ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        notificationsViewModel.loadNotifications()
-                        activeOverlay = "notifications"
-                    },
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.primary
-                ) {
-                    Icon(Icons.Default.Notifications, contentDescription = "Bandeja de Notificaciones")
-                }
+            }
             }
 
-            if (activeOverlay != null) {
-                Dialog(onDismissRequest = { activeOverlay = null }) {
+            if (activeOverlay == "voice") {
+                            val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
+                                .filter { it.isNotBlank() }
+                                .distinct()
+                            VoiceAssistantDialog(
+                                state = registerState,
+                                onDismiss = { activeOverlay = null },
+                                onParseVoice = { text, callback ->
+                                    scope.launch {
+                                        when (val res = financialRepository.parseVoice(text, "es-MX")) {
+                                            is AuthResult.Success -> callback(res.data, null)
+                                            is AuthResult.Failure -> callback(null, res.error.message)
+                                        }
+                                    }
+                                },
+                                onIntent = registerViewModel::onIntent,
+                                configuredBudgets = userBudgetCategories
+                            )
+            }
+
+            if (activeOverlay != null && activeOverlay != "voice") {
+                Dialog(
+                    onDismissRequest = { activeOverlay = null },
+                    properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+                ) {
                     Surface(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(650.dp),
+                            .padding(horizontal = 12.dp, vertical = 24.dp)
+                            .fillMaxHeight(0.9f)
+                            .imePadding(),
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface
                     ) {
                         Column(modifier = Modifier.fillMaxSize()) {
                             Box(modifier = Modifier.weight(1f)) {
                                 when (activeOverlay) {
+                                    "onboarding" -> OnboardingScreen(state = onboardingState, onIntent = onboardingViewModel::onIntent)
                                     "privacy" -> PrivacyNoticeScreen(state = privacyState, onIntent = privacyViewModel::onIntent)
                                     "help" -> HelpEducationScreen(
                                         state = helpState,
@@ -677,6 +783,11 @@ fun MainAppShell(
                                             }
                                         }
                                     )
+                                    "income" -> IncomeScreen(state = incomeState, onIntent = incomeViewModel::onIntent)
+                                    "change_password" -> ChangePasswordScreen(
+                                        state = changePasswordState,
+                                        onIntent = changePasswordViewModel::onIntent
+                                    )
                                     "confirm_email" -> ConfirmEmailVerificationScreen(
                                         state = confirmEmailState,
                                         onIntent = { intent ->
@@ -687,28 +798,9 @@ fun MainAppShell(
                                             }
                                         }
                                     )
-                                    "voice" -> {
-                                        val userBudgetCategories = (budgetsState.budgetItems.map { it.categoryId } + budgetsState.budgetUsageItems.map { it.categoryId })
-                                            .filter { it.isNotBlank() }
-                                            .distinct()
-                                        VoiceAssistantDialog(
-                                            state = registerState,
-                                            onDismiss = { activeOverlay = null },
-                                            onParseVoice = { text, callback ->
-                                                scope.launch {
-                                                    when (val res = financialRepository.parseVoice(text, "es-MX")) {
-                                                        is AuthResult.Success -> callback(res.data, null)
-                                                        is AuthResult.Failure -> callback(null, res.error.message)
-                                                    }
-                                                }
-                                            },
-                                            onIntent = registerViewModel::onIntent,
-                                            configuredBudgets = userBudgetCategories
-                                        )
-                                    }
                                 }
                             }
-                            if (activeOverlay != "voice" && activeOverlay != "export") {
+                            if (activeOverlay != "export") {
                                 TextButton(
                                     onClick = { activeOverlay = null },
                                     modifier = Modifier
@@ -723,5 +815,64 @@ fun MainAppShell(
                 }
             }
         }
+    }
+}
+
+private fun MainTab.shortLabel(): String = when (this) {
+    MainTab.Summary -> "Inicio"
+    MainTab.Movements -> "Movs."
+    MainTab.Recurring -> "Pagos"
+    MainTab.Goals -> "Metas"
+    MainTab.Budgets -> "Presup."
+    MainTab.Analytics -> "Análisis"
+    MainTab.Profile -> "Perfil"
+    MainTab.Settings -> "Ajustes"
+}
+
+@Composable
+private fun NexumNavItem(
+    tab: MainTab,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val tint = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onClick)
+            .semantics {
+                role = Role.Tab
+                this.selected = selected
+            }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .height(28.dp)
+                .fillMaxWidth(0.82f)
+                .clip(RoundedCornerShape(14.dp))
+                .background(if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.14f) else Color.Transparent),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = tab.icon,
+                contentDescription = tab.title,
+                modifier = Modifier.size(22.dp),
+                tint = tint
+            )
+        }
+        Text(
+            text = tab.shortLabel(),
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 10.sp,
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Bold else androidx.compose.ui.text.font.FontWeight.Medium
+            ),
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Clip
+        )
     }
 }

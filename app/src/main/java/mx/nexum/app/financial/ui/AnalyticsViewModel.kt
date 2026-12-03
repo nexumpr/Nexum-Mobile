@@ -27,6 +27,12 @@ data class AnalyticsUiState(
     val recommendations: List<RecommendationDto> = emptyList(),
     val savingsStreak: SavingsStreakDto? = null,
     val hasEnoughData: Boolean = true,
+    val insightsEnoughData: Boolean = true,
+    val insightsError: String? = null,
+    val categoriesError: String? = null,
+    val patternsError: String? = null,
+    val recommendationsError: String? = null,
+    val streakError: String? = null,
     val isLoading: Boolean = false,
     val errorMessage: String? = null
 ) : UiState
@@ -52,109 +58,53 @@ class AnalyticsViewModel(
         when (intent) {
             AnalyticsIntent.LoadAnalytics -> loadAnalytics()
             is AnalyticsIntent.PeriodChanged -> {
-                setState { copy(period = intent.period) }
+                if (intent.period == currentState.period) return
+                setState { copy(period = intent.period, insights = emptyList(), categories = emptyList(), patterns = emptyList(), recommendations = emptyList(), insightsError = null, categoriesError = null, patternsError = null, recommendationsError = null) }
                 loadAnalytics()
             }
         }
     }
 
+    /** Cada consulta captura el periodo; una respuesta de un periodo anterior se descarta. */
+    private var generation = 0
+
     fun loadAnalytics() {
         isLoaded = true
+        val gen = ++generation
+        val period = currentState.period
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null) }
 
-            val insightsRes = financialRepository.getInsights(currentState.period)
-            val categoriesRes = financialRepository.getCategoryAnalytics(currentState.period)
-            val patternsRes = financialRepository.getSpendingPatterns(currentState.period)
-            val recsRes = financialRepository.getRecommendations(currentState.period)
+            val insightsRes = financialRepository.getInsights(period)
+            val categoriesRes = financialRepository.getCategoryAnalytics(period)
+            val patternsRes = financialRepository.getSpendingPatterns(period)
+            val recsRes = financialRepository.getRecommendations(period)
             val streakRes = financialRepository.getSavingsStreak()
 
-            val insights = (insightsRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val serverCategories = (categoriesRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val patterns = (patternsRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val recs = (recsRes as? AuthResult.Success)?.data?.items ?: emptyList()
-            val hasEnoughData = (recsRes as? AuthResult.Success)?.data?.hasEnoughData ?: true
-            val streak = (streakRes as? AuthResult.Success)?.data
+            if (gen != generation || currentState.period != period) return@launch
 
-            // Fetch movements to guarantee exact local category analytics fallback
-            val movements = runCatching {
-                val res = financialRepository.getMovementsOleada2(limit = 100)
-                (res as? AuthResult.Success)?.data ?: emptyList()
-            }.getOrDefault(emptyList())
+            fun errorOf(r: AuthResult<*>) = (r as? AuthResult.Failure)?.error?.message
+            val insightsPage = (insightsRes as? AuthResult.Success)?.data
+            val recsPage = (recsRes as? AuthResult.Success)?.data
+            val blockErrors = listOfNotNull(errorOf(insightsRes), errorOf(categoriesRes), errorOf(patternsRes), errorOf(recsRes), errorOf(streakRes))
 
-            val periodExpenses = movements.filter {
-                val t = it.type.lowercase()
-                t == "expense" || t == "gasto"
-            }
-
-            val totalExp = periodExpenses.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
-            val localCategoriesMap = periodExpenses.groupBy { CategoryNormalizer.normalize(it.categoryId) }
-            val calculatedCategories = localCategoriesMap.map { (catId, movs) ->
-                val catSum = movs.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
-                val pct = if (totalExp > 0.0) ((catSum / totalExp) * 100).toInt() else 0
-                CategoryAnalyticDto(
-                    categoryId = catId,
-                    period = currentState.period,
-                    amount = String.format(java.util.Locale.US, "%.2f", catSum),
-                    currency = "MXN",
-                    percentage = pct
-                )
-            }.sortedByDescending { it.amount.toDoubleOrNull() ?: 0.0 }
-
-            val generatedRecs = mutableListOf<RecommendationDto>()
-            if (recs.isEmpty() && movements.isNotEmpty()) {
-                if (totalExp > 0.0) {
-                    val topCat = calculatedCategories.firstOrNull()
-                    if (topCat != null) {
-                        generatedRecs.add(
-                            RecommendationDto(
-                                id = "rec-top-category",
-                                title = "Optimización en ${CategoryLabelFormatter.format(topCat.categoryId)}",
-                                reason = "Se detectó que la categoría '${CategoryLabelFormatter.format(topCat.categoryId)}' representa el ${topCat.percentage}% ($${topCat.amount}) de tus gastos totales.",
-                                disclaimer = "Sugerencia generada por el motor de IA basado en tu historial de movimientos.",
-                                modelVersion = "v1.0"
-                            )
-                        )
-                    }
-                }
-                val incomeMovs = movements.filter { it.type.lowercase() == "income" || it.type.lowercase() == "ingreso" }
-                if (incomeMovs.isNotEmpty()) {
-                    val totalInc = incomeMovs.sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
-                    generatedRecs.add(
-                        RecommendationDto(
-                            id = "rec-income-allocation",
-                            title = "Distribución de Ingresos Registrados",
-                            reason = "Has registrado $${String.format(java.util.Locale.US, "%.2f", totalInc)} en ingresos. Te recomendamos destinar un 20% directamente a tu fondo de reserva o metas activas.",
-                            disclaimer = "Consejo de aceleración de ahorro intencional.",
-                            modelVersion = "v1.0"
-                        )
-                    )
-                }
-                if (periodExpenses.size >= 2) {
-                    generatedRecs.add(
-                        RecommendationDto(
-                            id = "rec-budget-control",
-                            title = "Control Semanal de Gastos",
-                            reason = "Has realizado ${periodExpenses.size} registros de egresos. Establece topes semanales en Presupuestos para evitar desviaciones a fin de mes.",
-                            disclaimer = "Recomendación preventiva de salud financiera.",
-                            modelVersion = "v1.0"
-                        )
-                    )
-                }
-            }
-
-            val finalCategories = if (serverCategories.isNotEmpty()) serverCategories else calculatedCategories
-            val finalRecs = if (recs.isNotEmpty()) recs else generatedRecs
-
+            // Solo información del servidor: un fallo no se presenta como datos en cero.
             setState {
                 copy(
                     isLoading = false,
-                    insights = insights,
-                    categories = finalCategories,
-                    patterns = patterns,
-                    recommendations = finalRecs,
-                    hasEnoughData = hasEnoughData,
-                    savingsStreak = streak
+                    insights = insightsPage?.items ?: emptyList(),
+                    categories = (categoriesRes as? AuthResult.Success)?.data?.items ?: emptyList(),
+                    patterns = (patternsRes as? AuthResult.Success)?.data?.items ?: emptyList(),
+                    recommendations = recsPage?.items ?: emptyList(),
+                    hasEnoughData = recsPage?.hasEnoughData ?: hasEnoughData,
+                    insightsEnoughData = insightsPage?.enoughData ?: insightsEnoughData,
+                    savingsStreak = (streakRes as? AuthResult.Success)?.data,
+                    insightsError = errorOf(insightsRes),
+                    categoriesError = errorOf(categoriesRes),
+                    patternsError = errorOf(patternsRes),
+                    recommendationsError = errorOf(recsRes),
+                    streakError = errorOf(streakRes),
+                    errorMessage = blockErrors.firstOrNull()
                 )
             }
         }

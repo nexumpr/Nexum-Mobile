@@ -1,10 +1,13 @@
 package mx.nexum.app.ui.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
 
 private val SkeuomorphicColorScheme = darkColorScheme(
     primary = HifiCyan,
@@ -17,6 +20,8 @@ private val SkeuomorphicColorScheme = darkColorScheme(
     onSecondaryContainer = HifiAmber,
     tertiary = HifiGreen,
     onTertiary = TitaniumBackground,
+    outline = Color(0xFF2C434C),
+    outlineVariant = Color(0xFF223941),
     background = TitaniumBackground,
     onBackground = TextPrimary,
     surface = MetallicSurface,
@@ -36,7 +41,7 @@ private val AeroLightColorScheme = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = AeroPurpleDark.copy(alpha = 0.15f),
     onSecondaryContainer = AeroPurpleDark,
-    tertiary = HifiGreen,
+    tertiary = LightGreenPositive,
     onTertiary = Color.White,
     background = LightBackground,
     onBackground = TextPrimaryLight,
@@ -44,13 +49,25 @@ private val AeroLightColorScheme = lightColorScheme(
     onSurface = TextPrimaryLight,
     surfaceVariant = LightGlassCard,
     onSurfaceVariant = TextSecondaryLight,
-    error = NeonError,
-    onError = Color.White
+    error = LightDanger,
+    onError = Color.White,
+    outline = Color(0xFFD6DDD8),
+    outlineVariant = Color(0xFFE7EBE7),
+    surfaceContainer = LightGlassCard,
+    surfaceContainerHigh = LightSurface
+)
+
+val NexumShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp)
 )
 
 @Composable
 fun NexumTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     dynamicColor: Boolean = false,
     content: @Composable () -> Unit
 ) {
@@ -58,6 +75,7 @@ fun NexumTheme(
     MaterialTheme(
         colorScheme = colorScheme,
         typography = Typography,
+        shapes = NexumShapes,
         content = content
     )
 }

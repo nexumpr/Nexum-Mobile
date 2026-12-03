@@ -9,18 +9,22 @@ import mx.nexum.app.core.mvi.UiEffect
 import mx.nexum.app.core.mvi.UiIntent
 import mx.nexum.app.core.mvi.UiState
 import mx.nexum.app.financial.data.FinancialRepository
-import mx.nexum.app.financial.data.dto.CreateMovementOleada2Request
 import mx.nexum.app.financial.data.dto.RecurringPaymentOleada2Dto
 import mx.nexum.app.financial.data.dto.UpdateRecurringPaymentOleada2Request
-import java.util.Locale
 import java.util.UUID
 
 data class RecurringPaymentsUiState(
     val payments: List<RecurringPaymentOleada2Dto> = emptyList(),
     val etags: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val frequencies: List<mx.nexum.app.financial.data.dto.FrequencyDto> = emptyList(),
+    val successCount: Int = 0,
     val errorMessage: String? = null,
-    val conflictMessage: String? = null
+    val conflictMessage: String? = null,
+    val detail: RecurringPaymentOleada2Dto? = null,
+    val detailLoading: Boolean = false,
+    val detailError: String? = null
 ) : UiState
 
 sealed interface RecurringPaymentsIntent : UiIntent {
@@ -42,6 +46,8 @@ sealed interface RecurringPaymentsIntent : UiIntent {
     ) : RecurringPaymentsIntent
     data class RecordPayment(val paymentId: String, val amount: String) : RecurringPaymentsIntent
     data class DeletePayment(val paymentId: String) : RecurringPaymentsIntent
+    data class OpenDetail(val paymentId: String) : RecurringPaymentsIntent
+    data object CloseDetail : RecurringPaymentsIntent
 }
 
 @Suppress("unused")
@@ -77,6 +83,30 @@ class RecurringPaymentsViewModel(
             )
             is RecurringPaymentsIntent.RecordPayment -> recordPayment(intent.paymentId, intent.amount)
             is RecurringPaymentsIntent.DeletePayment -> deletePayment(intent.paymentId)
+            is RecurringPaymentsIntent.OpenDetail -> openDetail(intent.paymentId)
+            RecurringPaymentsIntent.CloseDetail -> setState { copy(detail = null, detailError = null, detailLoading = false) }
+        }
+    }
+
+    private var detailRequest = 0
+
+    /** muestra el detalle de inmediato con lo conocido y lo reemplaza por la versión vigente del servidor. */
+    private fun openDetail(paymentId: String) {
+        val known = currentState.payments.firstOrNull { it.id == paymentId }
+        val ticket = ++detailRequest
+        setState { copy(detail = known, detailLoading = true, detailError = null) }
+        launchSafely(onError = { setState { copy(detailLoading = false, detailError = "No fue posible consultar el detalle.") } }) {
+            when (val result = financialRepository.getRecurringPaymentDetailOleada2(paymentId)) {
+                is AuthResult.Success -> if (ticket == detailRequest) setState {
+                    copy(
+                        detail = result.data.payment,
+                        detailLoading = false,
+                        payments = payments.map { if (it.id == paymentId) result.data.payment else it },
+                        etags = result.data.etag?.let { etags + (paymentId to it) } ?: etags
+                    )
+                }
+                is AuthResult.Failure -> if (ticket == detailRequest) setState { copy(detailLoading = false, detailError = result.error.message) }
+            }
         }
     }
 
@@ -92,7 +122,8 @@ class RecurringPaymentsViewModel(
             }
         ) {
             setState { copy(isLoading = true, errorMessage = null) }
-            when (val result = financialRepository.getRecurringPaymentsOleada2()) {
+            (runCatching { financialRepository.getFrequencies() }.getOrNull() as? AuthResult.Success)?.let { r -> setState { copy(frequencies = r.data) } }
+            when (val result = financialRepository.getAllRecurringPaymentsOleada2()) {
                 is AuthResult.Success -> {
                     setState {
                         copy(
@@ -109,6 +140,12 @@ class RecurringPaymentsViewModel(
         }
     }
 
+    /** Claves de idempotencia por intención: se reutilizan en reintentos con la misma carga y se liberan al confirmar. */
+    private val pendingKeys = mutableMapOf<String, String>()
+
+    private fun keyFor(payloadSignature: String, prefix: String): String =
+        pendingKeys.getOrPut(payloadSignature) { prefix + UUID.randomUUID().toString() }
+
     private fun createPayment(
         name: String,
         rawAmount: String,
@@ -117,12 +154,13 @@ class RecurringPaymentsViewModel(
         type: String,
         frequency: String
     ) {
+        if (currentState.isSubmitting) return
         viewModelScope.launch {
-            setState { copy(isLoading = true, errorMessage = null) }
+            setState { copy(isSubmitting = true, errorMessage = null) }
             when (
                 val validation = validateRecurringCreate(
                     name = name,
-                    rawAmount = rawAmount,
+                    rawAmount = canonicalMoney(rawAmount) ?: rawAmount,
                     currency = "MXN",
                     frequency = frequency,
                     startDate = startDate,
@@ -131,20 +169,22 @@ class RecurringPaymentsViewModel(
                 )
             ) {
                 is RecurringValidationResult.Invalid -> {
-                    setState { copy(isLoading = false, errorMessage = validation.message) }
-                    return@launch
+                    setState { copy(isSubmitting = false, errorMessage = friendlyValidation(validation.message)) }
                 }
                 is RecurringValidationResult.Valid -> {
                     val request = validation.request
-                    val idempotencyKey = "android-rec-" + UUID.randomUUID().toString()
+                    val signature = "create|" + request.toString()
+                    val idempotencyKey = keyFor(signature, "android-rec-")
                     when (val result = financialRepository.createRecurringPaymentOleada2(request, idempotencyKey)) {
                         is AuthResult.Success -> {
-                            setState { copy(isLoading = false) }
-                            emitEffect(RecurringPaymentsEffect.ShowToast("Regla recurrente creada en servidor."))
+                            pendingKeys.remove(signature)
+                            setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.RECURRING, "recurring")
+                            emitEffect(RecurringPaymentsEffect.ShowToast("Pago recurrente creado."))
                             loadPayments()
                         }
                         is AuthResult.Failure -> {
-                            setState { copy(isLoading = false, errorMessage = result.error.message) }
+                            setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                         }
                     }
                 }
@@ -158,42 +198,49 @@ class RecurringPaymentsViewModel(
         rawAmount: String,
         nextDueDate: String
     ) {
+        if (currentState.isSubmitting) return
         viewModelScope.launch {
-            val ifMatch = resolveRecurringEtag(paymentId)
-            if (ifMatch.isNullOrBlank()) {
-                loadPayments()
-                setState { copy(conflictMessage = "Se cargó la versión vigente. Confirma tu edición para guardar.") }
-                return@launch
+            val amount = canonicalMoney(rawAmount)
+            val due = parseRecurringDate(nextDueDate.trim())
+            when {
+                name.isBlank() || name.trim().length > 120 ->
+                    setState { copy(errorMessage = "El nombre debe tener entre 1 y 120 caracteres.") }
+                amount == null || amount.toBigDecimal().signum() <= 0 ->
+                    setState { copy(errorMessage = "Ingresa un monto mayor a 0 con hasta dos decimales.") }
+                due == null ->
+                    setState { copy(errorMessage = "Ingresa la fecha con formato AAAA-MM-DD.") }
+                else -> doEdit(paymentId, name.trim(), amount, formatRecurringDate(due))
             }
+        }
+    }
 
-            setState { copy(isLoading = true, errorMessage = null) }
-            val parsedDouble = rawAmount.replace("$", "").trim().toDoubleOrNull() ?: 0.0
-            val formattedAmount = String.format(Locale.US, "%.2f", parsedDouble)
-
-            val request = UpdateRecurringPaymentOleada2Request(
-                name = name,
-                amount = formattedAmount,
-                nextDueDate = nextDueDate
-            )
-            when (val result = financialRepository.updateRecurringPaymentOleada2(paymentId, ifMatch, request)) {
-                is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
-                    emitEffect(RecurringPaymentsEffect.ShowToast("Pago recurrente actualizado."))
+    private suspend fun doEdit(paymentId: String, name: String, amount: String, dueDate: String) {
+        setState { copy(isSubmitting = true, errorMessage = null) }
+        val ifMatch = resolveRecurringEtag(paymentId)
+        if (ifMatch.isNullOrBlank()) {
+            loadPayments()
+            setState { copy(isSubmitting = false, errorMessage = "No fue posible obtener la versión vigente del pago. Intenta de nuevo.") }
+            return
+        }
+        val request = UpdateRecurringPaymentOleada2Request(name = name, amount = amount, nextDueDate = dueDate)
+        when (val result = financialRepository.updateRecurringPaymentOleada2(paymentId, ifMatch, request)) {
+            is AuthResult.Success -> {
+                setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.RECURRING, "recurring")
+                emitEffect(RecurringPaymentsEffect.ShowToast("Pago recurrente actualizado."))
+                loadPayments()
+            }
+            is AuthResult.Failure -> {
+                if (result.error.kind == AuthErrorKind.CONFLICT || result.error.statusCode == 412) {
                     loadPayments()
-                }
-                is AuthResult.Failure -> {
-                    if (result.error.kind == AuthErrorKind.CONFLICT || result.error.statusCode == 412) {
-                        loadPayments()
-                        setState {
-                            copy(
-                                isLoading = false,
-                                errorMessage = null,
-                                conflictMessage = "El pago recurrente fue modificado en el servidor. Se cargó la versión actual; confirma tu edición sobre esa versión."
-                            )
-                        }
-                    } else {
-                        setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    setState {
+                        copy(
+                            isSubmitting = false,
+                            errorMessage = "El pago fue modificado desde otro lugar. Se cargó la versión actual; revisa y vuelve a guardar."
+                        )
                     }
+                } else {
+                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                 }
             }
         }
@@ -208,63 +255,70 @@ class RecurringPaymentsViewModel(
     }
 
     private fun recordPayment(paymentId: String, amountStr: String) {
+        if (currentState.isSubmitting) return
         viewModelScope.launch {
-            setState { copy(isLoading = true, errorMessage = null) }
-            val parsedDouble = amountStr.replace("$", "").trim().toDoubleOrNull() ?: 0.0
-            val formattedAmount = String.format(Locale.US, "%.2f", parsedDouble)
-
-            val targetPayment = currentState.payments.firstOrNull { it.id == paymentId }
-            val descriptionName = targetPayment?.name ?: "Pago Recurrente"
-            val paymentType = targetPayment?.type ?: "expense"
-
-            // Directly record the payment as an expense movement in movements
-            val request = CreateMovementOleada2Request(
-                type = paymentType,
-                amount = formattedAmount,
-                currency = "MXN",
-                categoryId = "otros",
-                description = "Pago: $descriptionName",
-                occurredAt = java.time.Instant.now().toString()
-            )
-            val idempotencyKey = "android-mov-" + UUID.randomUUID().toString()
-            when (val result = financialRepository.createMovementOleada2(request, idempotencyKey)) {
+            val amount = canonicalMoney(amountStr)
+            if (amount == null || amount.toBigDecimal().signum() <= 0) {
+                setState { copy(errorMessage = "El monto del pago no es válido.") }
+                return@launch
+            }
+            setState { copy(isSubmitting = true, errorMessage = null) }
+            val paidAt = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+            val signature = "pay|$paymentId|$amount"
+            val key = keyFor(signature, "android-pay-")
+            // Registra la ocurrencia de la regla (un único movimiento y avance de nextDueDate).
+            when (val result = financialRepository.recordRecurringPaymentPaymentOleada3(paymentId, paidAt, amount, "MXN", key)) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
-                    emitEffect(RecurringPaymentsEffect.ShowToast("Pago registrado exitosamente en movimientos (✓)."))
+                    pendingKeys.remove(signature)
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    emitEffect(RecurringPaymentsEffect.ShowToast("Pago registrado en tus movimientos."))
+                    FinancialMutationBus.publish(MutationKind.RECURRING_PAYMENT, "recurring")
                     loadPayments()
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                 }
             }
         }
     }
 
     private fun deletePayment(paymentId: String) {
+        if (currentState.isSubmitting) return
         viewModelScope.launch {
-            setState { copy(isLoading = true, errorMessage = null) }
+            setState { copy(isSubmitting = true, errorMessage = null) }
             if (paymentId.length < 36 || !paymentId.contains("-")) {
-                // Local mock item removal
-                setState {
-                    copy(
-                        isLoading = false,
-                        payments = payments.filter { it.id != paymentId }
-                    )
-                }
+                setState { copy(isSubmitting = false, payments = payments.filter { it.id != paymentId }) }
                 emitEffect(RecurringPaymentsEffect.ShowToast("Programación desactivada."))
                 return@launch
             }
-
             when (val result = financialRepository.deleteRecurringPaymentOleada2(paymentId)) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    FinancialMutationBus.publish(MutationKind.RECURRING, "recurring")
                     emitEffect(RecurringPaymentsEffect.ShowToast("Programación desactivada."))
                     loadPayments()
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                 }
             }
         }
     }
+
+    private fun friendlyValidation(raw: String): String = when {
+        raw.startsWith("name") -> "El nombre debe tener entre 1 y 120 caracteres."
+        raw.startsWith("amount") -> "Ingresa un monto mayor a 0 con hasta dos decimales."
+        raw.startsWith("startDate") -> "La fecha de inicio no es válida."
+        raw.startsWith("nextDueDate") -> "El próximo vencimiento debe ser igual o posterior al inicio."
+        else -> "Revisa los datos del pago."
+    }
+}
+
+/** Normaliza un importe escrito por el usuario a decimal exacto de dos posiciones (sin pasar por Double). */
+internal fun canonicalMoney(raw: String): String? {
+    val trimmed = raw.replace("$", "").trim()
+    // La coma solo se admite como separador de miles bien formado ("1,234.50"); "1,5" es ambiguo y se rechaza.
+    val cleaned = if (Regex("^[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]{1,2})?$").matches(trimmed)) trimmed.replace(",", "") else trimmed
+    if (!Regex("^[0-9]{1,12}(\\.[0-9]{1,2})?$").matches(cleaned)) return null
+    return java.math.BigDecimal(cleaned).setScale(2).toPlainString()
 }

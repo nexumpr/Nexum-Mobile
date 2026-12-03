@@ -2,6 +2,21 @@ name: Android CI/CD - Google Play
 
 on:
   workflow_dispatch:
+    inputs:
+      track:
+        description: 'Canal de Google Play (alpha = prueba cerrada existente)'
+        type: choice
+        options:
+          - alpha
+          - internal
+        default: alpha
+      status:
+        description: 'Estado de la versión (completed publica a los testers; draft deja borrador)'
+        type: choice
+        options:
+          - completed
+          - draft
+        default: completed
 
 permissions:
   contents: read
@@ -117,5 +132,5 @@ jobs:
           serviceAccountJsonPlainText: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
           packageName: com.nexum.nexum
           releaseFiles: app/build/outputs/bundle/release/*.aab
-          tracks: internal
-          status: draft
+          tracks: ${{ inputs.track }}
+          status: ${{ inputs.status }}

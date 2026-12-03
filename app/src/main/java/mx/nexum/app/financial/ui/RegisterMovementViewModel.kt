@@ -56,17 +56,15 @@ internal object MovementInputValidator {
         }
     }
 
-    fun validateCategory(categoryId: String, categories: List<CategoryDto>): String? {
+    /** Exige una categoría activa del catálogo real, con identificador exacto y compatible con el tipo (si se indica). */
+    fun validateCategory(categoryId: String, categories: List<CategoryDto>, type: String? = null): String? {
         val trimmed = categoryId.trim()
         if (trimmed.isBlank()) return "Selecciona una categoría del catálogo."
-        if (trimmed.equals("otro", ignoreCase = true) && categories.any { it.id == "cat-1" }) {
-            return "La categoría seleccionada no está activa en el catálogo."
-        }
-        val inactiveMatched = categories.firstOrNull {
-            it.id.equals(trimmed, ignoreCase = true) && !it.isActive
-        }
-        if (inactiveMatched != null) {
-            return "La categoría seleccionada no está activa en el catálogo."
+        if (categories.isEmpty()) return "El catálogo de categorías no está disponible. Reintenta más tarde."
+        val match = categories.firstOrNull { it.id == trimmed } ?: return "Selecciona una categoría del catálogo."
+        if (!match.isActive) return "La categoría seleccionada no está activa en el catálogo."
+        if (type != null && match.type != null && !match.type.equals(type, ignoreCase = true)) {
+            return "La categoría seleccionada no corresponde al tipo de movimiento."
         }
         return null
     }
@@ -87,7 +85,7 @@ internal object MovementInputValidator {
     ): Map<MovementField, String> = buildMap {
         validateDescription(description)?.let { error -> put(MovementField.DESCRIPTION, error) }
         validateAmount(amount)?.let { error -> put(MovementField.AMOUNT, error) }
-        validateCategory(categoryId, categories)?.let { error -> put(MovementField.CATEGORY, error) }
+        validateCategory(categoryId, categories, type)?.let { error -> put(MovementField.CATEGORY, error) }
         validateType(type)?.let { error -> put(MovementField.TYPE, error) }
         validateOccurredAt(occurredAt)?.let { error -> put(MovementField.OCCURRED_AT, error) }
     }
@@ -195,7 +193,11 @@ class RegisterMovementViewModel internal constructor(
             is RegisterMovementIntent.DescriptionChanged -> updateDraft { copy(description = intent.value) }
             is RegisterMovementIntent.AmountChanged -> updateDraft { copy(amount = intent.value) }
             is RegisterMovementIntent.CategoryChanged -> updateDraft { copy(categoryId = intent.value) }
-            is RegisterMovementIntent.TypeChanged -> updateDraft { copy(type = intent.value) }
+            is RegisterMovementIntent.TypeChanged -> updateDraft {
+                val current = categories.firstOrNull { it.id == categoryId }
+                val compatible = current == null || current.type == null || current.type.equals(intent.value, ignoreCase = true)
+                copy(type = intent.value, categoryId = if (compatible) categoryId else "")
+            }
             is RegisterMovementIntent.OccurredAtChanged -> updateDraft { copy(occurredAt = intent.value) }
             is RegisterMovementIntent.ApplyVoiceDraft -> applyVoiceDraft(intent)
             RegisterMovementIntent.Save -> save()
@@ -217,7 +219,7 @@ class RegisterMovementViewModel internal constructor(
                     setState {
                         copy(
                             categories = activeCategories,
-                            categoryId = categoryId.ifBlank { activeCategories.firstOrNull()?.id.orEmpty() },
+                            categoryId = categoryId.takeIf { id -> activeCategories.any { it.id == id } }.orEmpty(),
                             occurredAt = occurredAt.ifBlank { ports.now().toString() }
                         )
                     }
@@ -256,7 +258,7 @@ class RegisterMovementViewModel internal constructor(
             !response.requiresConfirmation -> "El servicio no marcó confirmación obligatoria. Revisa y confirma manualmente."
             response.currency != "MXN" -> "La moneda propuesta no es MXN. Corrige los datos antes de confirmar."
             detectedAmount.isEmpty() || detectedAmount == "0.00" -> "No se detectó un monto válido. Completa o corrige los datos manualmente."
-            else -> "Revisa los datos detectados ($detectedAmount MXN) y confirma manualmente antes de guardar."
+            else -> "Revisa los datos detectados ($detectedAmount MXN), elige la categoría si falta y confirma manualmente antes de guardar."
         }
         val needsCorrection = response.intent != "createMovement" ||
             !response.requiresConfirmation ||
@@ -265,22 +267,11 @@ class RegisterMovementViewModel internal constructor(
             detectedAmount == "0.00"
 
         val textLower = intent.sourceText.lowercase()
-        val inferredCategory = when {
-            textLower.contains("pan") || textLower.contains("comida") || textLower.contains("restaurante") || textLower.contains("super") || textLower.contains("alimento") -> "comida"
-            textLower.contains("luz") || textLower.contains("agua") || textLower.contains("internet") || textLower.contains("gas") || textLower.contains("servicio") -> "servicios"
-            textLower.contains("gasolina") || textLower.contains("camion") || textLower.contains("uber") || textLower.contains("pasaje") || textLower.contains("transporte") -> "transporte"
-            textLower.contains("renta") || textLower.contains("casa") || textLower.contains("depa") || textLower.contains("vivienda") -> "vivienda"
-            textLower.contains("medicina") || textLower.contains("farmacia") || textLower.contains("doctor") || textLower.contains("salud") -> "salud"
-            else -> "comida"
+        //  no devuelve categoría: solo se propone una si el texto nombra exactamente una del catálogo real.
+        val mentioned = currentState.categories.filter { c ->
+            c.isActive && c.name.isNotBlank() && Regex("(?<![\\p{L}])" + Regex.escape(c.name.trim().lowercase()) + "(?![\\p{L}])").containsMatchIn(textLower)
         }
-        val targetCategory = currentState.categories.firstOrNull {
-            it.id.equals(inferredCategory, ignoreCase = true) ||
-                CategoryNormalizer.normalize(it.id) == CategoryNormalizer.normalize(inferredCategory) ||
-                it.name.lowercase().contains(inferredCategory) ||
-                inferredCategory.contains(it.name.lowercase())
-        }?.id
-            ?: currentState.categories.firstOrNull { it.isActive }?.id
-            ?: CategoryNormalizer.normalize(inferredCategory)
+        val targetCategory = mentioned.singleOrNull()?.id.orEmpty()
 
         val inferredType = when {
             textLower.contains("ingreso") || textLower.contains("cobro") || textLower.contains("pago que me hicieron") || textLower.contains("ganancia") -> "income"
@@ -327,7 +318,7 @@ class RegisterMovementViewModel internal constructor(
         val draft = MovementDraft(
             description = currentState.description.trim(),
             amount = currentState.amount.trim(),
-            categoryId = CategoryNormalizer.normalize(currentState.categoryId),
+            categoryId = currentState.categoryId.trim(),
             type = currentState.type,
             occurredAt = currentState.occurredAt.trim()
         )
@@ -362,6 +353,7 @@ class RegisterMovementViewModel internal constructor(
                     }
                     emitEffect(RegisterMovementEffect.ShowToast("Movimiento guardado con éxito."))
                     emitEffect(RegisterMovementEffect.MovementCreated(createdId))
+                    FinancialMutationBus.publish(MutationKind.MOVEMENT, "register")
                     emitEffect(RegisterMovementEffect.MovementRegistered(createdId))
                     emitEffect(RegisterMovementEffect.CloseReview)
                     ports.refreshMovements()

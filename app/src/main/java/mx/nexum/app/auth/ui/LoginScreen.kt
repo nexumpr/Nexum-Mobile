@@ -5,23 +5,20 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -34,11 +31,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
+import compose.icons.TablerIcons
+import compose.icons.tablericons.Mail
 import mx.nexum.app.R
-import mx.nexum.app.financial.ui.SkeuomorphicCard
+import mx.nexum.app.core.ui.NexumBrandHeader
+import mx.nexum.app.core.ui.nexumAuthBackground
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumPasswordToggle
+import mx.nexum.app.core.ui.NexumPrimaryButton
+import mx.nexum.app.core.ui.NexumSecondaryButton
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -50,58 +54,30 @@ fun LoginScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .nexumAuthBackground()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 48.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+                .imePadding()
+                .padding(horizontal = 24.dp, vertical = 32.dp),
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.nexum_icon),
-                contentDescription = "Logo Nexum",
-                modifier = Modifier
-                    .size(96.dp)
-                    .clip(RoundedCornerShape(24.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            NexumBrandHeader(title = "Bienvenido de nuevo", kicker = "Tu dinero, con claridad", subtitle = "Tus finanzas personales, claras y bajo control.")
+            Spacer(modifier = Modifier.height(28.dp))
 
-            // Header / App Title
-            Text(
-                text = "NEXUM",
-                style = MaterialTheme.typography.headlineLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 4.sp
-                ),
-                color = MaterialTheme.colorScheme.primary
-            )
-            Text(
-                text = "SECURE FINANCIAL OS // HI-FI DECK",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.secondary
-            )
-            Spacer(modifier = Modifier.height(36.dp))
-
-            // Skeuomorphic Metallic Hi-Fi Container
-            SkeuomorphicCard(
-                accentColor = MaterialTheme.colorScheme.primary
-            ) {
+            NexumCard {
                 Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "INICIAR SESIÓN",
-                        style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.primary
+                        text = "Iniciar sesión",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
-                    Spacer(modifier = Modifier.height(20.dp))
 
                     OutlinedTextField(
                         value = state.email,
@@ -110,16 +86,12 @@ fun LoginScreen(
                         singleLine = true,
                         isError = state.emailError != null,
                         supportingText = state.emailError?.let { { Text(it) } },
+                        leadingIcon = { androidx.compose.material3.Icon(TablerIcons.Mail, contentDescription = null) },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                         enabled = !state.isLoading,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        ),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Spacer(modifier = Modifier.height(12.dp))
 
                     OutlinedTextField(
                         value = state.password,
@@ -134,25 +106,18 @@ fun LoginScreen(
                             PasswordVisualTransformation()
                         },
                         trailingIcon = {
-                            TextButton(onClick = { onIntent(LoginIntent.TogglePasswordVisibility) }) {
-                                Text(
-                                    text = if (state.isPasswordVisible) "Ocultar" else "Mostrar",
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            NexumPasswordToggle(
+                                visible = state.isPasswordVisible,
+                                onToggle = { onIntent(LoginIntent.TogglePasswordVisibility) }
+                            )
                         },
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         enabled = !state.isLoading,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = MaterialTheme.colorScheme.primary,
-                            unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)
-                        ),
+                        shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     state.attemptsRemaining?.let { remaining ->
-                        Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "Intentos restantes: $remaining",
                             style = MaterialTheme.typography.bodySmall,
@@ -160,64 +125,51 @@ fun LoginScreen(
                         )
                     }
 
-                    Spacer(modifier = Modifier.height(24.dp))
-                    Button(
+                    NexumPrimaryButton(
+                        text = "Iniciar Sesión",
                         onClick = { onIntent(LoginIntent.Submit) },
-                        enabled = !state.isLoading,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.primary,
-                            contentColor = MaterialTheme.colorScheme.onPrimary
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
+                        loading = state.isLoading
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (state.isLoading) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.size(20.dp),
-                                strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
-                            )
-                        } else {
+                        TextButton(onClick = { onIntent(LoginIntent.NavigateToForgotPassword) }) {
                             Text(
-                                text = "Iniciar Sesión",
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
+                                text = "Olvidé mi contraseña",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        TextButton(onClick = { onIntent(LoginIntent.NavigateToRegister) }) {
+                            Text(
+                                text = "Crear cuenta",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
+                }
+            }
 
-                    Spacer(modifier = Modifier.height(16.dp))
-                    TextButton(onClick = { onIntent(LoginIntent.NavigateToForgotPassword) }) {
-                        Text(
-                            text = "Olvidé mi contraseña",
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    TextButton(onClick = { onIntent(LoginIntent.NavigateToRegister) }) {
-                        Text(
-                            text = "¿No tienes cuenta? Regístrate",
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
+            Spacer(modifier = Modifier.height(16.dp))
+            NexumCard {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NexumSecondaryButton(
+                        text = "Ver Demo",
                         onClick = { onIntent(LoginIntent.StartGuestDemo) },
-                        enabled = !state.isLoading,
-                        shape = androidx.compose.foundation.shape.RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = "Ver Demo",
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                        enabled = !state.isLoading
+                    )
                     Text(
                         text = "Explora sin cuenta con datos sintéticos.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.fillMaxWidth(),
+                        textAlign = TextAlign.Center
                     )
                 }
             }

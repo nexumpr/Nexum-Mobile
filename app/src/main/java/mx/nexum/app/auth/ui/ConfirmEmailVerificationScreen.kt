@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import mx.nexum.app.core.ui.NexumAuthLayout
+import mx.nexum.app.core.ui.NexumPasswordToggle
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -33,27 +35,11 @@ fun ConfirmEmailVerificationScreen(
     onIntent: (ConfirmEmailVerificationIntent) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Column(
+    NexumAuthLayout(
+        title = "Confirmar verificación de correo",
+        subtitle = "Pega el código que recibiste por correo. Se respetan mayúsculas y espacios exactos.",
         modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Top
     ) {
-        Text(
-            text = "Confirmar verificación de correo",
-            style = MaterialTheme.typography.headlineSmall,
-            textAlign = TextAlign.Center
-        )
-        Spacer(modifier = Modifier.height(12.dp))
-        Text(
-            text = "Pega el código que recibiste por correo. Se respetan mayúsculas y espacios exactos.",
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(24.dp))
 
         OutlinedTextField(
             value = state.token,
@@ -67,7 +53,6 @@ fun ConfirmEmailVerificationScreen(
             },
             modifier = Modifier.fillMaxWidth()
         )
-        Spacer(modifier = Modifier.height(12.dp))
 
         if (state.isTokenExpiredOrInvalid || state.isTokenAlreadyUsed) {
             Card(
@@ -86,7 +71,6 @@ fun ConfirmEmailVerificationScreen(
                         },
                         style = MaterialTheme.typography.bodyMedium
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
                     OutlinedButton(
                         onClick = { onIntent(ConfirmEmailVerificationIntent.NavigateToRequestVerification) },
                         modifier = Modifier.fillMaxWidth()
@@ -95,7 +79,6 @@ fun ConfirmEmailVerificationScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
 
         if (state.isConfirmed) {
@@ -105,15 +88,6 @@ fun ConfirmEmailVerificationScreen(
                 color = MaterialTheme.colorScheme.tertiary,
                 textAlign = TextAlign.Center
             )
-            state.requestId?.let { requestId ->
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Folio de confirmación: $requestId",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
         } else {
             Button(
                 onClick = { onIntent(ConfirmEmailVerificationIntent.Submit) },
@@ -132,7 +106,6 @@ fun ConfirmEmailVerificationScreen(
                     Text("Confirmar verificación")
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
             TextButton(onClick = { onIntent(ConfirmEmailVerificationIntent.NavigateToRequestVerification) }) {
                 Text("Solicitar un nuevo código")
             }

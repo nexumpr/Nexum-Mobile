@@ -31,7 +31,19 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import mx.nexum.app.financial.data.dto.ConsentPurpose
 import mx.nexum.app.financial.data.dto.PrivacyNoticeDto
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ShieldCheck
+import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumErrorState
+import mx.nexum.app.core.ui.NexumIconBadge
+import mx.nexum.app.core.ui.NexumLoading
+import mx.nexum.app.core.ui.NexumNotice
+import mx.nexum.app.core.ui.NexumPrimaryButton
+import mx.nexum.app.core.ui.NexumSecondaryButton
 import mx.nexum.app.ui.theme.NexumTheme
 
 @Composable
@@ -47,106 +59,122 @@ fun PrivacyNoticeScreen(
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        // Ambient Cyber Glow
-        Box(
-            modifier = Modifier
-                .size(350.dp)
-                .align(Alignment.BottomEnd)
-                .background(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                            Color.Transparent
-                        )
-                    )
-                )
-        )
-
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(24.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
                 text = "AVISO DE PRIVACIDAD",
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 1.5.sp
-                ),
+                style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary
             )
-            Spacer(modifier = Modifier.height(24.dp))
+            Text(
+                text = "Tu privacidad",
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground
+            )
 
             if (state.isLoading && state.notice == null) {
-                Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
-                }
+                NexumLoading(label = "Cargando aviso…")
+            } else if (state.notice == null) {
+                NexumErrorState(
+                    message = state.errorMessage ?: "No fue posible cargar el aviso de privacidad vigente.",
+                    onRetry = { onIntent(PrivacyNoticeIntent.LoadData) }
+                )
             } else {
-                val notice = state.notice ?: PrivacyNoticeDto("v1.0", "Aviso de Privacidad y Términos", "Tus datos financieros están protegidos bajo estrictos estándares de encriptación y cumplimiento normativo.", "2026-11-01")
+                val notice = state.notice
 
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(24.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-                    tonalElevation = 8.dp
-                ) {
+                NexumCard {
                     Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(20.dp)
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            NexumIconBadge(icon = TablerIcons.ShieldCheck, tint = MaterialTheme.colorScheme.primary)
+                            Text(
+                                text = notice.title?.takeIf { it.isNotBlank() } ?: "Aviso de privacidad",
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                         Text(
-                            text = notice.title,
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "Versión: ${notice.version} • Publicado: ${notice.publishedAt.take(10)}",
+                            text = "Versión: ${notice.version}" + (notice.publishedAt?.takeIf { it.length >= 10 }?.let { " • Vigente desde: ${it.take(10)}" } ?: ""),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(modifier = Modifier.height(16.dp))
                         Text(
-                            text = notice.body,
+                            text = (notice.body?.takeIf { it.isNotBlank() } ?: notice.text).orEmpty()
+                                .replace("&#10;", "\n").replace("&#13;", "").replace("&amp;", "&").replace("&quot;", "\"").replace("&lt;", "<").replace("&gt;", ">"),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurface
                         )
-
-                        Spacer(modifier = Modifier.height(16.dp))
-
-                        // External Web Link Button for Official Terms & Privacy
-                        OutlinedButton(
+                        NexumSecondaryButton(
+                            text = "Consultar Términos y Condiciones en la Web",
                             onClick = {
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nexumpr.github.io/nexum-privacidad/"))
                                 try {
                                     context.startActivity(intent)
                                 } catch (_: Exception) {}
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("🌐 Consultar Términos y Condiciones en la Web ↗", fontWeight = FontWeight.SemiBold)
-                        }
-
+                            }
+                        )
+                        state.errorMessage?.let { NexumNotice(text = it, color = MaterialTheme.colorScheme.error) }
                         state.successMessage?.let { success ->
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Text(text = success, color = MaterialTheme.colorScheme.tertiary, style = MaterialTheme.typography.bodySmall)
+                            NexumNotice(text = success, color = MaterialTheme.colorScheme.tertiary)
                         }
-
-                        Spacer(modifier = Modifier.height(20.dp))
-                        Button(
+                        NexumPrimaryButton(
+                            text = "Aceptar Términos de Privacidad",
                             onClick = { onIntent(PrivacyNoticeIntent.AcceptConsent(notice.version)) },
-                            enabled = !state.isLoading,
-                            shape = RoundedCornerShape(12.dp),
-                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(48.dp)
-                        ) {
-                            Text("Aceptar Términos de Privacidad", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimary)
+                            enabled = !state.isLoading && state.pendingPurpose == null,
+                            loading = state.isLoading
+                        )
+                    }
+                }
+                NexumCard {
+                    Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            text = "Tus decisiones de consentimiento",
+                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Son independientes de los permisos de Android y de tus preferencias de notificación.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        listOf(
+                            ConsentPurpose.PRIVACY_NOTICE to "Aviso de privacidad",
+                            ConsentPurpose.NOTIFICATIONS to "Comunicaciones y notificaciones",
+                            ConsentPurpose.ANALYTICS to "Analítica de uso"
+                        ).forEach { (purpose, label) ->
+                            val latest = state.latestConsent(purpose)
+                            val granted = latest?.granted == true
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface)
+                                    Text(
+                                        text = when {
+                                            latest == null -> "Sin decisión registrada"
+                                            granted -> "Aceptado · versión ${latest.noticeVersion}"
+                                            else -> "Retirado · versión ${latest.noticeVersion}"
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                androidx.compose.material3.Switch(
+                                    checked = granted,
+                                    onCheckedChange = { onIntent(PrivacyNoticeIntent.SetConsent(purpose, it)) },
+                                    enabled = state.pendingPurpose == null && !state.isLoading
+                                )
+                            }
                         }
                     }
                 }

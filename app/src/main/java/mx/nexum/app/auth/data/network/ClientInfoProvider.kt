@@ -13,6 +13,6 @@ object ClientInfoProvider {
 
     fun getTimeZone(): String {
         val tzId = TimeZone.getDefault().id
-        return tzId.ifBlank { "America/Mexico_City" }
+        return tzId.ifBlank { "UTC" }
     }
 }

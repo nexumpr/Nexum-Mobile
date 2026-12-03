@@ -12,6 +12,7 @@ import mx.nexum.app.financial.data.FinancialRepository
 data class IncomeUiState(
     val amount: String = "",
     val frequency: String = "monthly",
+    val frequencies: List<mx.nexum.app.financial.data.dto.FrequencyDto> = emptyList(),
     val isLoading: Boolean = false,
     val errorMessage: String? = null,
     val successMessage: String? = null
@@ -50,12 +51,13 @@ class IncomeViewModel(
     private fun loadIncome() {
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null) }
+            (runCatching { financialRepository.getFrequencies() }.getOrNull() as? AuthResult.Success)?.let { r -> setState { copy(frequencies = r.data) } }
             when (val result = financialRepository.getIncome()) {
                 is AuthResult.Success -> {
                     setState {
                         copy(
                             isLoading = false,
-                            amount = result.data.amount.toString(),
+                            amount = result.data.amount,
                             frequency = result.data.frequency
                         )
                     }
@@ -68,15 +70,16 @@ class IncomeViewModel(
     }
 
     private fun updateIncome() {
-        val parsedAmount = currentState.amount.toDoubleOrNull()
-        if (parsedAmount == null || parsedAmount < 0.0) {
-            setState { copy(errorMessage = "Ingresa un monto válido.") }
+        if (currentState.isLoading) return
+        val exactAmount = canonicalMoney(currentState.amount)
+        if (exactAmount == null) {
+            setState { copy(errorMessage = "Ingresa un monto válido con hasta dos decimales.") }
             return
         }
 
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null, successMessage = null) }
-            when (val result = financialRepository.updateIncome(parsedAmount, currentState.frequency)) {
+            when (val result = financialRepository.updateIncomeExact(exactAmount, currentState.frequency)) {
                 is AuthResult.Success -> {
                     setState {
                         copy(
@@ -85,6 +88,7 @@ class IncomeViewModel(
                         )
                     }
                     emitEffect(IncomeEffect.ShowToast("Ingreso actualizado exitosamente."))
+                    FinancialMutationBus.publish(MutationKind.INCOME, "income")
                 }
                 is AuthResult.Failure -> {
                     setState { copy(isLoading = false, errorMessage = result.error.message) }

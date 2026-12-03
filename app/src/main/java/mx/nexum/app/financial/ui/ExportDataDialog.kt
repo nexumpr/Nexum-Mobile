@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -44,16 +45,16 @@ fun ExportDataDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "📥 Volcado Completo de Datos",
+                text = "Exportar mis datos",
                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                color = MaterialTheme.colorScheme.primary
+                color = MaterialTheme.colorScheme.onSurface
             )
         },
         text = {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(350.dp)
+                    .heightIn(max = 350.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
@@ -75,13 +76,13 @@ fun ExportDataDialog(
                         ) {
                             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                             Spacer(modifier = Modifier.height(8.dp))
-                            Text("Generando volcado de datos desde AWS...", style = MaterialTheme.typography.bodySmall)
+                            Text("Preparando tu información…", style = MaterialTheme.typography.bodySmall)
                         }
                     }
 
                     errorMessage != null -> {
                         Text(
-                            text = "Error: $errorMessage",
+                            text = errorMessage,
                             color = MaterialTheme.colorScheme.error,
                             style = MaterialTheme.typography.bodySmall
                         )
@@ -95,8 +96,7 @@ fun ExportDataDialog(
                         ) {
                             Column(modifier = Modifier.padding(12.dp)) {
                                 Text(text = "Fecha de exportación: ${exportData.exportedAt.take(19)}", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold))
-                                Text(text = "ID Usuario: ${exportData.profile.id ?: "—"}", style = MaterialTheme.typography.bodySmall)
-                                Text(text = "Movimientos exportados: ${exportData.movements.size}", style = MaterialTheme.typography.bodySmall)
+                                                                Text(text = "Movimientos exportados: ${exportData.movements.size}", style = MaterialTheme.typography.bodySmall)
                                 Text(text = "Metas exportadas: ${exportData.goals.size}", style = MaterialTheme.typography.bodySmall)
                                 Text(text = "Consentimientos exportados: ${exportData.consents.size}", style = MaterialTheme.typography.bodySmall)
                             }
@@ -122,7 +122,7 @@ fun ExportDataDialog(
                             Toast.makeText(context, "Respaldo JSON copiado al portapapeles.", Toast.LENGTH_SHORT).show()
                         }
                     ) {
-                        Text("📋 Copiar JSON", fontWeight = FontWeight.Bold)
+                        Text("Copiar JSON", fontWeight = FontWeight.Bold)
                     }
                 }
                 TextButton(onClick = onDismiss) {

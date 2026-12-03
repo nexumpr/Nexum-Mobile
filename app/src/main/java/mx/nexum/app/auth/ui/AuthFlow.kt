@@ -19,6 +19,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import mx.nexum.app.auth.data.AuthRepository
@@ -42,20 +47,42 @@ class AuthFlowViewModel : ViewModel() {
 @Composable
 fun AuthFlow(
     modifier: Modifier = Modifier,
-    isDarkTheme: Boolean = true,
+    isDarkTheme: Boolean = false,
     onThemeChanged: (Boolean) -> Unit = {}
 ) {
     val flowViewModel: AuthFlowViewModel = viewModel()
     val repository = flowViewModel.repository
-    val registerViewModel: RegisterViewModel = viewModel { RegisterViewModel(repository) }
+    val registerViewModel: RegisterViewModel = viewModel {
+        RegisterViewModel(
+            repository,
+            frequenciesProvider = {
+                mx.nexum.app.auth.data.network.NetworkModule.retrofit
+                    .create(mx.nexum.app.financial.data.network.FinancialApiService::class.java)
+                    .getFrequencies().items
+            }
+        )
+    }
     val loginViewModel: LoginViewModel = viewModel { LoginViewModel(repository) }
     val forgotPasswordViewModel: ForgotPasswordViewModel = viewModel { ForgotPasswordViewModel(repository) }
     val resetPasswordViewModel: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(repository) }
 
-    var screenName by rememberSaveable { mutableStateOf(AuthScreen.Login.name) }
+    // Restaura la sesión persistida (almacenamiento cifrado) al iniciar en frío.
+    var screenName by rememberSaveable {
+        mutableStateOf(if (SharedTokenStorage.instance.current() != null) AuthScreen.App.name else AuthScreen.Login.name)
+    }
     var guestDemo by rememberSaveable { mutableStateOf(false) }
     val screen = remember(screenName) { runCatching { AuthScreen.valueOf(screenName) }.getOrDefault(AuthScreen.Login) }
     val demoSession = rememberDemoSession(LocalContext.current)
+    // Valida la sesión restaurada: si el refresh es rechazado de forma definitiva, se vuelve a Login.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (screenName == AuthScreen.App.name && !guestDemo && SharedTokenStorage.instance.current() != null) {
+            val result = repository.refreshSession()
+            if (result is mx.nexum.app.auth.data.AuthResult.Failure && !result.error.retryable) {
+                SharedTokenStorage.instance.clear()
+                screenName = AuthScreen.Login.name
+            }
+        }
+    }
 
     fun exitGuestDemo(target: DemoExitTarget) {
         demoSession.exit(target)
@@ -186,7 +213,8 @@ fun AuthFlow(
                     onIntent = resetPasswordViewModel::onIntent
                 )
 
-                AuthScreen.App -> MainAppShell(
+                AuthScreen.App -> SessionScopedViewModels {
+                    MainAppShell(
                     isDarkTheme = isDarkTheme,
                     onThemeChanged = onThemeChanged,
                     onLogout = { screenName = AuthScreen.Login.name },
@@ -194,6 +222,7 @@ fun AuthFlow(
                     guestDemo = guestDemo,
                     onExitDemo = ::exitGuestDemo
                 )
+                }
             }
         }
     }
@@ -205,4 +234,16 @@ private fun AuthFlowPreview() {
     NexumTheme {
         AuthFlow()
     }
+}
+
+/** Los ViewModels de la sesion autenticada se descartan al salir (logout) para no filtrar datos entre cuentas. */
+@Composable
+private fun SessionScopedViewModels(content: @Composable () -> Unit) {
+    val owner = remember {
+        object : ViewModelStoreOwner {
+            override val viewModelStore = ViewModelStore()
+        }
+    }
+    DisposableEffect(owner) { onDispose { owner.viewModelStore.clear() } }
+    CompositionLocalProvider(LocalViewModelStoreOwner provides owner) { content() }
 }
