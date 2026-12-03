@@ -94,7 +94,7 @@ fun GoalsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Column(modifier = Modifier.padding(end = 56.dp)) {
+            Column(modifier = Modifier) {
                 Text(
                     text = "METAS DE AHORRO",
                     style = MaterialTheme.typography.labelMedium,
@@ -374,7 +374,7 @@ fun GoalsScreen(
                 title = { Text("Revertir aportación", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Se revertirá la aportación de ${formatMoney(c.amount.toDoubleOrNull() ?: 0.0)} y se corregirá el saldo de tus metas.")
+                        Text("Se revertirá la aportación de ${mx.nexum.app.core.ui.moneyOrDash(c.amount)} y se corregirá el saldo de tus metas.")
                         OutlinedTextField(value = reasonInput, onValueChange = { reasonInput = it }, label = { Text("Motivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                         state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }

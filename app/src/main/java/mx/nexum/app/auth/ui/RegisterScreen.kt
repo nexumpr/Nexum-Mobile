@@ -40,6 +40,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import mx.nexum.app.core.ui.NexumBrandHeader
+import mx.nexum.app.core.ui.nexumAuthBackground
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -75,7 +77,7 @@ fun RegisterScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .nexumAuthBackground()
     ) {
         Column(
             modifier = Modifier
@@ -86,16 +88,7 @@ fun RegisterScreen(
             horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Top
         ) {
-            Text(
-                text = "Crear Cuenta",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "Configura tu cuenta y tus finanzas en unos pasos.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            NexumBrandHeader(title = "Crea tu cuenta", kicker = "Empieza en minutos", subtitle = "Configura tu cuenta y tus finanzas en unos pasos.")
             Spacer(modifier = Modifier.height(20.dp))
 
             // Error general en pantalla

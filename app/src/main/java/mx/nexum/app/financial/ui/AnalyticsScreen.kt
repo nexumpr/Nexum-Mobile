@@ -70,47 +70,25 @@ fun AnalyticsScreen(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "ANALÍTICA E IA FINANCIERA",
+                text = "ANÁLISIS DEL PERIODO",
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.fillMaxWidth()
             )
             Text(
-                text = "Analítica",
-                style = MaterialTheme.typography.headlineSmall,
+                text = "Tu análisis",
+                style = MaterialTheme.typography.headlineSmall.copy(fontWeight = FontWeight.ExtraBold),
                 color = MaterialTheme.colorScheme.onBackground,
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(10.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                recentPeriods(state.period).forEach { period ->
-                    val selected = period == state.period
-                    OutlinedButton(
-                        onClick = { onIntent(AnalyticsIntent.PeriodChanged(period)) },
-                        modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.outlinedButtonColors(
-                            containerColor = if (selected) {
-                                MaterialTheme.colorScheme.primaryContainer
-                            } else {
-                                Color.Transparent
-                            },
-                            contentColor = if (selected) {
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
-                        )
-                    ) {
-                        Text(
-                            text = period,
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                        )
-                    }
-                }
-            }
+            val periods = recentPeriods(state.period)
+            NexumSegmentedSwitch(
+                options = periods,
+                selectedIndex = periods.indexOf(state.period).coerceAtLeast(0),
+                onSelect = { onIntent(AnalyticsIntent.PeriodChanged(periods[it])) },
+                modifier = Modifier.padding(horizontal = 0.dp)
+            )
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {

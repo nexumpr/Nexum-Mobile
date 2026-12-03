@@ -80,10 +80,12 @@ class AppBrandingContractTest {
     fun loginMuestraLogoRasterNexum() {
         val login = source("app/src/main/java/mx/nexum/app/auth/ui/LoginScreen.kt")
 
-        assertTrue(login.contains("painterResource(R.drawable.nexum_icon)"))
-        assertTrue(login.contains("contentDescription = \"Logo Nexum\""))
-        assertTrue(login.contains("ContentScale.Crop"))
-        assertTrue(login.contains("RoundedCornerShape(24.dp)"))
+        assertTrue(login.contains("NexumBrandHeader("))
+        assertTrue(source("app/src/main/java/mx/nexum/app/core/ui/NexumForms.kt").contains("painterResource(R.drawable.nexum_icon)"))
+        assertTrue(source("app/src/main/java/mx/nexum/app/core/ui/NexumForms.kt").contains("contentDescription = \"Logo Nexum\""))
+        val forms = source("app/src/main/java/mx/nexum/app/core/ui/NexumForms.kt")
+        assertTrue(forms.contains("ContentScale.Crop"))
+        assertTrue(forms.contains("RoundedCornerShape(15.dp)"))
         assertFalse(login.contains("ic_launcher_foreground"))
     }
 

@@ -55,6 +55,9 @@ private val mxLocale: Locale = Locale.forLanguageTag("es-MX")
 fun formatMoney(value: Double): String =
     NumberFormat.getCurrencyInstance(mxLocale).apply { currency = Currency.getInstance("MXN") }.format(value)
 
+/** Importe textual del contrato formateado; si no es un decimal válido muestra un guion, nunca cero. */
+fun moneyOrDash(raw: String?): String = raw?.toBigDecimalOrNull()?.let(::formatMoney) ?: "—"
+
 /** Formato monetario de un importe exacto; conserva el signo negativo. */
 fun formatMoney(value: java.math.BigDecimal): String =
     NumberFormat.getCurrencyInstance(mxLocale).apply { currency = Currency.getInstance("MXN") }.format(value)

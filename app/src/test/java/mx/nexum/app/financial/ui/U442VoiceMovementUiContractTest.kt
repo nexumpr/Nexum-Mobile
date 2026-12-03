@@ -89,8 +89,7 @@ class U442VoiceMovementUiContractTest {
         val movements = ui("MovementsScreen.kt")
         val home = ui("FinancialSummaryScreen.kt")
 
-        assertTrue(home.contains("title = \"AHORROS\""))
-        assertTrue(home.contains("accentColor = MaterialTheme.colorScheme.secondary"))
+        assertTrue(home.contains("BalanceCell(\"Ahorro\""))
         assertTrue(movements.contains("\"saving\" -> MovementAmountStyle(MaterialTheme.colorScheme.secondary"))
     }
 }

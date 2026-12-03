@@ -195,7 +195,7 @@ private fun NotificationPreferencesCard(
                 ) { Text("Guardar horario") }
             }
             Text(
-                "Zona horaria: ${prefs.timeZone ?: "America/Mexico_City"}",
+                "Zona horaria: ${prefs.timeZone ?: java.util.TimeZone.getDefault().id}",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )

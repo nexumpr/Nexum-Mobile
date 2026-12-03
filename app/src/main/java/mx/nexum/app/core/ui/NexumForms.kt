@@ -4,6 +4,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -37,6 +39,47 @@ import compose.icons.tablericons.EyeOff
 import compose.icons.tablericons.InfoCircle
 import mx.nexum.app.R
 
+/** Fondo de pantallas de acceso (V6): crema con degradado verde suave; en oscuro conserva el fondo del tema. */
+@Composable
+fun Modifier.nexumAuthBackground(): Modifier {
+    val bg = MaterialTheme.colorScheme.background
+    val light = (bg.red + bg.green + bg.blue) / 3f > 0.5f
+    return if (light) background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(bg, androidx.compose.ui.graphics.Color(0xFFF2F8F3)))) else background(bg)
+}
+
+/** Cabecera de marca V6: logo, nombre, kicker, titular y texto de apoyo. */
+@Composable
+fun NexumBrandHeader(
+    title: String,
+    modifier: Modifier = Modifier,
+    kicker: String? = null,
+    subtitle: String? = null
+) {
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Image(
+                painter = painterResource(R.drawable.nexum_icon),
+                contentDescription = "Logo Nexum",
+                modifier = Modifier.size(44.dp).clip(RoundedCornerShape(15.dp)),
+                contentScale = ContentScale.Crop
+            )
+            Column {
+                Text("Nexum", style = MaterialTheme.typography.titleLarge.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Black), color = MaterialTheme.colorScheme.onBackground)
+                Text("Finanzas claras, hábitos sólidos", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Spacer(modifier = Modifier.height(22.dp))
+        if (kicker != null) {
+            Text(kicker.uppercase(), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), color = MaterialTheme.colorScheme.primary)
+        }
+        Text(title, style = MaterialTheme.typography.headlineMedium.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = (-0.8).sp), color = MaterialTheme.colorScheme.onBackground)
+        if (subtitle != null) {
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 /**
  * Diseño base de pantallas de formulario (autenticación y seguridad): marca, título,
  * subtítulo, contenido desplazable adaptado al teclado y tarjeta contenedora.
@@ -52,34 +95,17 @@ fun NexumAuthLayout(
     Column(
         modifier = modifier
             .fillMaxSize()
+            .nexumAuthBackground()
             .verticalScroll(rememberScrollState())
             .imePadding()
             .padding(horizontal = NexumDimens.ScreenPadding, vertical = 24.dp),
         horizontalAlignment = Alignment.Start
     ) {
         if (showBrand) {
-            Image(
-                painter = painterResource(R.drawable.nexum_icon),
-                contentDescription = "Logo Nexum",
-                modifier = Modifier
-                    .size(56.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-        Text(
-            text = title,
-            style = MaterialTheme.typography.headlineMedium,
-            color = MaterialTheme.colorScheme.onBackground
-        )
-        if (subtitle != null) {
-            Spacer(modifier = Modifier.height(6.dp))
-            Text(
-                text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            NexumBrandHeader(title = title, subtitle = subtitle)
+        } else {
+            Text(title, style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.onBackground)
+            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         Spacer(modifier = Modifier.height(20.dp))
         NexumCard {

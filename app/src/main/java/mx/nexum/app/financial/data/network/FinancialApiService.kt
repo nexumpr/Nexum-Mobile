@@ -175,6 +175,12 @@ interface FinancialApiService {
     ): RecurringPaymentDto
 
     @GET("recurring-payments/{recurringPaymentId}")
+    suspend fun getRecurringPaymentDetailOleada2(
+        @Header("Authorization") authorization: String,
+        @Path("recurringPaymentId") recurringPaymentId: String
+    ): retrofit2.Response<RecurringPaymentOleada2Dto>
+
+    @GET("recurring-payments/{recurringPaymentId}")
     suspend fun getRecurringPaymentDetail(
         @Header("Authorization") authorization: String,
         @Path("recurringPaymentId") recurringPaymentId: String

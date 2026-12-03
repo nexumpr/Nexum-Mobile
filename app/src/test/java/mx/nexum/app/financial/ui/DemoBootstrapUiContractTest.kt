@@ -68,10 +68,7 @@ class DemoBootstrapUiContractTest {
     fun homeMuestraBadgeDemoSoloSiEstaActivo() {
         val code = source("app/src/main/java/mx/nexum/app/financial/ui/FinancialSummaryScreen.kt")
 
-        assertTrue(code.contains("val demoBadgeText = if (demoActive)"))
-        assertTrue(code.contains("\"CUENTA ACTIVA\""))
-        assertTrue(code.contains("text = demoBadgeText"))
-        assertTrue(code.contains("if (demoActive) MaterialTheme.neonMagenta else MaterialTheme.colorScheme.tertiary"))
-        assertFalse(code.contains("text = demoScope.uppercase()"))
+        assertTrue(code.contains("if (demoActive) {"))
+        assertTrue(code.contains("DemoBanner(demoScope, guestDemo, onCreateAccount, onExitDemo)"))
     }
 }

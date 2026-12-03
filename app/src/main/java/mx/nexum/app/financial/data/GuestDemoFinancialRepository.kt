@@ -179,6 +179,11 @@ class GuestDemoFinancialRepository(
             delegate.getMovementsPage(limit, cursor, type, from, to)
         }
 
+    override suspend fun getRecurringPaymentDetailOleada2(recurringPaymentId: String): AuthResult<RecurringDetail> =
+        read({ data.recurring.firstOrNull { it.id == recurringPaymentId }?.let { AuthResult.Success(RecurringDetail(it, "\"v${it.version}\"")) } ?: AuthResult.Failure(mx.nexum.app.auth.data.AuthError(mx.nexum.app.auth.data.AuthErrorKind.NOT_FOUND, "Pago demo no encontrado.")) }) {
+            delegate.getRecurringPaymentDetailOleada2(recurringPaymentId)
+        }
+
     override suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
         read({ data.movements.firstOrNull { it.id == movementId }?.let { AuthResult.Success(MovementDetail(it, "\"v${it.version}\"")) } ?: AuthResult.Failure(mx.nexum.app.auth.data.AuthError(mx.nexum.app.auth.data.AuthErrorKind.NOT_FOUND, "Movimiento demo no encontrado.")) }) {
             delegate.getMovementDetailOleada2(movementId)

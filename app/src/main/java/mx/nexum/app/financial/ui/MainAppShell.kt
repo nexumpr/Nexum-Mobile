@@ -582,48 +582,24 @@ fun MainAppShell(
                         .padding(horizontal = 6.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val tabs = listOf(
-                        MainTab.Summary,
-                        MainTab.Movements,
-                        MainTab.Recurring,
-                        MainTab.Goals,
-                        MainTab.Budgets,
-                        MainTab.Analytics,
-                        MainTab.Profile
-                    )
-                    tabs.forEachIndexed { index, tab ->
-                        NexumNavItem(
-                            tab = tab,
-                            selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
-                            modifier = Modifier.weight(1f)
-                        )
-                        if (index == 2) {
-                            Box(
-                                modifier = Modifier.weight(1.15f),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Surface(
-                                    onClick = ::openVoiceOverlay,
-                                    modifier = Modifier
-                                        .offset(y = (-12).dp)
-                                        .size(56.dp),
-                                    shape = CircleShape,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                                    shadowElevation = 8.dp
-                                ) {
-                                    Box(contentAlignment = Alignment.Center) {
-                                        Icon(
-                                            imageVector = Icons.Default.Mic,
-                                            contentDescription = "Registrar por voz",
-                                            modifier = Modifier.size(28.dp)
-                                        )
-                                    }
-                                }
+                    NexumNavItem(MainTab.Summary, selectedTab == MainTab.Summary, { selectedTab = MainTab.Summary }, Modifier.weight(1f))
+                    NexumNavItem(MainTab.Movements, selectedTab == MainTab.Movements, { selectedTab = MainTab.Movements }, Modifier.weight(1f))
+                    Box(modifier = Modifier.weight(1.1f), contentAlignment = Alignment.Center) {
+                        Surface(
+                            onClick = ::openVoiceOverlay,
+                            modifier = Modifier.offset(y = (-14).dp).size(58.dp),
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primary,
+                            contentColor = MaterialTheme.colorScheme.onPrimary,
+                            shadowElevation = 10.dp
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(imageVector = Icons.Default.Mic, contentDescription = "Registrar por voz", modifier = Modifier.size(28.dp))
                             }
                         }
                     }
+                    NexumNavItem(MainTab.Goals, selectedTab == MainTab.Goals || selectedTab == MainTab.Budgets, { if (selectedTab != MainTab.Budgets) selectedTab = MainTab.Goals }, Modifier.weight(1f))
+                    NexumNavItem(MainTab.Analytics, selectedTab == MainTab.Analytics, { selectedTab = MainTab.Analytics }, Modifier.weight(1f))
                 }
             }
         }
@@ -633,6 +609,31 @@ fun MainAppShell(
                 .fillMaxSize()
                 .padding(innerPadding)
         ) {
+            Column(Modifier.fillMaxSize()) {
+            NexumTopBar(
+                title = when (selectedTab) {
+                    MainTab.Recurring -> "Pagos recurrentes"
+                    MainTab.Profile -> "Perfil"
+                    MainTab.Settings -> "Ajustes"
+                    else -> null
+                },
+                greeting = if (guestDemo) "Invitado" else profileState.displayName,
+                onBack = if (selectedTab in listOf(MainTab.Recurring, MainTab.Profile, MainTab.Settings)) ({ selectedTab = MainTab.Summary }) else null,
+                onNotifications = {
+                    notificationsViewModel.loadNotifications()
+                    activeOverlay = "notifications"
+                },
+                onProfile = { selectedTab = MainTab.Profile },
+                onSettings = { selectedTab = MainTab.Settings }
+            )
+            if (selectedTab == MainTab.Goals || selectedTab == MainTab.Budgets) {
+                NexumSegmentedSwitch(
+                    options = listOf("Metas", "Presupuestos"),
+                    selectedIndex = if (selectedTab == MainTab.Goals) 0 else 1,
+                    onSelect = { selectedTab = if (it == 0) MainTab.Goals else MainTab.Budgets }
+                )
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             AnimatedContent(
                 targetState = selectedTab,
                 transitionSpec = {
@@ -650,6 +651,11 @@ fun MainAppShell(
                         guestDemo = guestDemo,
                         streakCelebrationKey = homeStreakCelebrationKey,
                         onOpenSettings = { selectedTab = MainTab.Settings },
+                        onOpenVoice = ::openVoiceOverlay,
+                        onAddExpense = { openManualMovementDialog = true; selectedTab = MainTab.Movements },
+                        onOpenRecurring = { selectedTab = MainTab.Recurring },
+                        onOpenAnalytics = { selectedTab = MainTab.Analytics },
+                        onOpenMovements = { selectedTab = MainTab.Movements },
                         onCreateAccount = { exitDemo(DemoExitTarget.REGISTER) },
                         onExitDemo = { exitDemo(DemoExitTarget.LOGIN) },
                         onRetry = { summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary) }
@@ -701,24 +707,7 @@ fun MainAppShell(
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(16.dp),
-                contentAlignment = Alignment.TopEnd
-            ) {
-                SmallFloatingActionButton(
-                    onClick = {
-                        notificationsViewModel.loadNotifications()
-                        activeOverlay = "notifications"
-                    },
-                    shape = CircleShape,
-                    elevation = FloatingActionButtonDefaults.elevation(2.dp, 2.dp, 2.dp, 2.dp),
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                    contentColor = MaterialTheme.colorScheme.primary
-                ) {
-                    Icon(Icons.Default.Notifications, contentDescription = "Bandeja de Notificaciones")
-                }
+            }
             }
 
             if (activeOverlay == "voice") {

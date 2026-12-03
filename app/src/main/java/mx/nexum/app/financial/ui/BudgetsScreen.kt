@@ -114,9 +114,9 @@ fun BudgetsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Column(modifier = Modifier.padding(end = 56.dp)) {
+            Column(modifier = Modifier) {
                 Text(
-                    text = "PRESUPUESTOS Y CONSUMO",
+                    text = "LÍMITES Y CONSUMO",
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary
                 )

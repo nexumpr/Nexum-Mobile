@@ -89,7 +89,7 @@ fun SettingsScreen(
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Column(modifier = Modifier.padding(end = 56.dp)) {
+            Column(modifier = Modifier) {
                 Text(
                     text = "CONFIGURACIÓN Y SEGURIDAD",
                     style = MaterialTheme.typography.labelMedium,

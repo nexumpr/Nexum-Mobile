@@ -99,7 +99,7 @@ fun RecurringPaymentsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Column(modifier = Modifier.padding(end = 56.dp)) {
+            Column(modifier = Modifier) {
                 Text(
                     text = "PAGOS RECURRENTES",
                     style = MaterialTheme.typography.labelMedium,
@@ -136,6 +136,7 @@ fun RecurringPaymentsScreen(
                     items(state.payments, key = { it.id }) { payment ->
                         RecurringPaymentCard(
                             payment = payment,
+                            onOpen = { onIntent(RecurringPaymentsIntent.OpenDetail(payment.id)) },
                             onRecordPayment = { recordingPayment = payment },
                             onEdit = { editingPayment = payment },
                             onDelete = { deletingPaymentId = payment.id }
@@ -145,12 +146,41 @@ fun RecurringPaymentsScreen(
             }
         }
 
+        state.detail?.let { d ->
+            AlertDialog(
+                onDismissRequest = { onIntent(RecurringPaymentsIntent.CloseDetail) },
+                title = { Text(d.name, fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        Text("Importe: ${mx.nexum.app.core.ui.moneyOrDash(d.amount)} ${d.currency}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Frecuencia: ${recurringFrequencyLabel(d.frequency)}", style = MaterialTheme.typography.bodyMedium)
+                        FrequencySupport.monthlyEquivalent(d.amount, d.frequency)?.let { Text("Equivalente mensual estimado: ${formatMoney(it)}", style = MaterialTheme.typography.bodyMedium) }
+                        Text("Tipo: ${recurringTypeLabel(d.type)}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Inicio: ${d.startDate}", style = MaterialTheme.typography.bodySmall)
+                        Text("Próximo vencimiento: ${d.nextDueDate}", style = MaterialTheme.typography.bodySmall)
+                        Text(if (d.active) "Estado: activo" else "Estado: pausado", style = MaterialTheme.typography.bodySmall)
+                        if (state.detailLoading) Text("Consultando versión vigente…", style = MaterialTheme.typography.bodySmall)
+                        state.detailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    Button(enabled = !state.detailLoading, onClick = { onIntent(RecurringPaymentsIntent.CloseDetail); recordingPayment = d }) { Text("Registrar pago") }
+                },
+                dismissButton = {
+                    Row {
+                        TextButton(onClick = { onIntent(RecurringPaymentsIntent.CloseDetail); editingPayment = d }) { Text("Editar") }
+                        TextButton(onClick = { onIntent(RecurringPaymentsIntent.CloseDetail) }) { Text("Cerrar") }
+                    }
+                }
+            )
+        }
+
         recordingPayment?.let { target ->
             NexumCloseOnSuccess(state.successCount) { recordingPayment = null }
             AlertDialog(
                 onDismissRequest = { if (!state.isSubmitting) recordingPayment = null },
                 title = { Text("Registrar pago", fontWeight = FontWeight.Bold) },
-                text = { Column { Text("¿Registrar el pago de «${target.name}» por ${formatMoney(target.amount.toDoubleOrNull() ?: 0.0)}? Se creará un movimiento y se actualizará el próximo vencimiento.")
+                text = { Column { Text("¿Registrar el pago de «${target.name}» por ${mx.nexum.app.core.ui.moneyOrDash(target.amount)}? Se creará un movimiento y se actualizará el próximo vencimiento.")
                     state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } } },
                 confirmButton = {
                     Button(
@@ -362,11 +392,12 @@ fun RecurringPaymentsScreen(
 @Composable
 private fun RecurringPaymentCard(
     payment: RecurringPaymentOleada2Dto,
+    onOpen: () -> Unit,
     onRecordPayment: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
-    SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.primary) {
+    SkeuomorphicCard(accentColor = MaterialTheme.colorScheme.primary, onClick = onOpen) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -402,7 +433,7 @@ private fun RecurringPaymentCard(
                     }
                 }
                 Text(
-                    text = formatMoney(payment.amount.toDoubleOrNull() ?: 0.0),
+                    text = mx.nexum.app.core.ui.moneyOrDash(payment.amount),
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.ExtraBold),
                     color = MaterialTheme.colorScheme.primary,
                     textAlign = TextAlign.End,

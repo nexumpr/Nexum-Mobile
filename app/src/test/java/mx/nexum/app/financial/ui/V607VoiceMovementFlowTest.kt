@@ -246,12 +246,34 @@ class V607VoiceMovementFlowTest {
         assertTrue(viewModel.currentState.isVoiceDraft)
         assertEquals("Café con leche", viewModel.currentState.description)
         assertEquals("45.00", viewModel.currentState.amount)
+        assertNotNull(viewModel.currentState.voiceNotice)
+        // E075 no devuelve categoría: sin coincidencia exacta con el catálogo se exige selección explícita.
+        assertEquals("", viewModel.currentState.categoryId)
+        assertFalse(viewModel.currentState.canConfirmMovement)
+        viewModel.onIntent(RegisterMovementIntent.CategoryChanged("cat-1"))
+        testDispatcher.scheduler.advanceUntilIdle()
         assertEquals("cat-1", viewModel.currentState.categoryId)
         assertEquals("expense", viewModel.currentState.type)
         assertEquals(occurredAt, viewModel.currentState.occurredAt)
         assertFalse(viewModel.currentState.requiresManualCorrection)
         assertTrue(viewModel.currentState.canConfirmMovement)
-        assertNotNull(viewModel.currentState.voiceNotice)
+    }
+
+    @Test
+    fun categoriaSoloSeProponeSiElTextoNombraExactamenteUnaDelCatalogoReal() = runTest {
+        val named = RegisterMovementViewModel(registerPorts())
+        testDispatcher.scheduler.advanceUntilIdle()
+        named.onIntent(RegisterMovementIntent.CategoriesLoaded(listOf(category())))
+        named.onIntent(RegisterMovementIntent.ApplyVoiceDraft(voice(), "Gasté 45 en comida", occurredAt))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("cat-1", named.currentState.categoryId)
+
+        val ambiguous = RegisterMovementViewModel(registerPorts())
+        testDispatcher.scheduler.advanceUntilIdle()
+        ambiguous.onIntent(RegisterMovementIntent.CategoriesLoaded(listOf(category(), category("cat-2"))))
+        ambiguous.onIntent(RegisterMovementIntent.ApplyVoiceDraft(voice(), "Gasté 45 en comida", occurredAt))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("", ambiguous.currentState.categoryId)
     }
 
     @Test
@@ -264,6 +286,7 @@ class V607VoiceMovementFlowTest {
         assertTrue(unknown.currentState.requiresManualCorrection)
         assertTrue(unknown.currentState.voiceNotice!!.contains("No se reconoció"))
 
+        unknown.onIntent(RegisterMovementIntent.CategoryChanged("cat-1"))
         unknown.onIntent(RegisterMovementIntent.DescriptionChanged("Compra corregida"))
         testDispatcher.scheduler.advanceUntilIdle()
         assertFalse(unknown.currentState.requiresManualCorrection)
@@ -297,6 +320,7 @@ class V607VoiceMovementFlowTest {
         )
         testDispatcher.scheduler.advanceUntilIdle()
         prepareVoiceDraft(viewModel)
+        viewModel.onIntent(RegisterMovementIntent.CategoryChanged("cat-1"))
         assertTrue(createCalls.isEmpty())
 
         viewModel.onIntent(RegisterMovementIntent.Save)
@@ -334,6 +358,7 @@ class V607VoiceMovementFlowTest {
         }
         testDispatcher.scheduler.advanceUntilIdle()
         prepareVoiceDraft(viewModel)
+        viewModel.onIntent(RegisterMovementIntent.CategoryChanged("cat-1"))
 
         viewModel.onIntent(RegisterMovementIntent.Save)
         testDispatcher.scheduler.advanceUntilIdle()

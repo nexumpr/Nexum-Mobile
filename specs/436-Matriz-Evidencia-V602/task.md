@@ -37,5 +37,8 @@ deployment: none
 ## Paso 4B
 - Matriz actualizada a v3.0 con niveles de validación reales; ver `memoria.md`.
 
+## Paso 5
+- Rediseño V6, hardcodeos eliminados, E034 y pruebas HTTP adicionales; matriz v4.0. Ver `memoria.md`.
+
 ## Cierre
 - Sin commit, push, merge ni despliegue.

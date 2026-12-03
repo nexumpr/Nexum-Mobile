@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import compose.icons.TablerIcons
 import compose.icons.tablericons.Mail
 import mx.nexum.app.R
+import mx.nexum.app.core.ui.NexumBrandHeader
+import mx.nexum.app.core.ui.nexumAuthBackground
 import mx.nexum.app.core.ui.NexumCard
 import mx.nexum.app.core.ui.NexumPasswordToggle
 import mx.nexum.app.core.ui.NexumPrimaryButton
@@ -52,7 +54,7 @@ fun LoginScreen(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.background)
+            .nexumAuthBackground()
     ) {
         Column(
             modifier = Modifier
@@ -60,30 +62,10 @@ fun LoginScreen(
                 .verticalScroll(rememberScrollState())
                 .imePadding()
                 .padding(horizontal = 24.dp, vertical = 32.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
+            horizontalAlignment = Alignment.Start,
             verticalArrangement = Arrangement.Center
         ) {
-            Image(
-                painter = painterResource(R.drawable.nexum_icon),
-                contentDescription = "Logo Nexum",
-                modifier = Modifier
-                    .size(88.dp)
-                    .clip(RoundedCornerShape(24.dp)),
-                contentScale = ContentScale.Crop
-            )
-            Spacer(modifier = Modifier.height(16.dp))
-            Text(
-                text = "Bienvenido a Nexum",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = "Tus finanzas personales, claras y bajo control.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
-            )
+            NexumBrandHeader(title = "Bienvenido de nuevo", kicker = "Tu dinero, con claridad", subtitle = "Tus finanzas personales, claras y bajo control.")
             Spacer(modifier = Modifier.height(28.dp))
 
             NexumCard {

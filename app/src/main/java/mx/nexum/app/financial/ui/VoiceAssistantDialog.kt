@@ -132,19 +132,6 @@ fun VoiceAssistantDialog(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                OutlinedTextField(
-                    value = voiceText,
-                    onValueChange = {
-                        voiceText = it
-                        parseError = null
-                    },
-                    label = { Text("Texto transcrito (1–500 caracteres)") },
-                    singleLine = false,
-                    maxLines = 3,
-                    enabled = !isParsing && !state.isSaving,
-                    modifier = Modifier.fillMaxWidth()
-                )
-
                 if (!state.isVoiceDraft) {
                     val micEnabled = speechAvailable && !isParsing && !state.isSaving
                     val pulse = rememberInfiniteTransition(label = "MicPulse")
@@ -207,12 +194,26 @@ fun VoiceAssistantDialog(
                             color = if (micEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "Ejemplo: «Gasté 250 pesos en comida»",
+                            text = "Ejemplo: «Gasté 250 pesos en comida» (la categoría la eliges tú)",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
+
+                OutlinedTextField(
+                    value = voiceText,
+                    onValueChange = {
+                        voiceText = it
+                        parseError = null
+                    },
+                    label = { Text("Texto transcrito (1–500 caracteres)") },
+                    singleLine = false,
+                    maxLines = 3,
+                    enabled = !isParsing && !state.isSaving,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
 
                 if (isParsing || state.isSaving) {
                     Row(
@@ -286,7 +287,7 @@ fun VoiceAssistantDialog(
                             // 1. Independent Section: Presupuesto Creado (Opcional)
                             if (configuredBudgets.isNotEmpty()) {
                                 Text(
-                                    text = "1. Presupuesto Creado (Opcional):",
+                                    text = "Presupuesto (opcional)",
                                     style = MaterialTheme.typography.labelSmall,
                                     fontWeight = FontWeight.Bold,
                                     color = MaterialTheme.colorScheme.primary
@@ -300,21 +301,20 @@ fun VoiceAssistantDialog(
                                     val isNone = !configuredBudgets.contains(state.categoryId)
                                     FilterChip(
                                         selected = isNone,
-                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged("comida")) },
+                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged("")) },
                                         label = { Text("Ninguno", style = MaterialTheme.typography.labelSmall) }
                                     )
                                     configuredBudgets.forEach { budgetId ->
-                                        val isSelected = CategoryNormalizer.normalize(state.categoryId) == CategoryNormalizer.normalize(budgetId)
+                                        val isSelected = state.categoryId == budgetId
                                         FilterChip(
                                             selected = isSelected,
                                             onClick = {
-                                                val normBud = CategoryNormalizer.normalize(budgetId)
-                                                onIntent(RegisterMovementIntent.CategoryChanged(normBud))
+                                                onIntent(RegisterMovementIntent.CategoryChanged(budgetId))
                                                 onIntent(RegisterMovementIntent.TypeChanged("expense"))
                                             },
                                             label = {
                                                 Text(
-                                                    text = CategoryLabelFormatter.format(budgetId),
+                                                    text = state.categories.firstOrNull { it.id == budgetId }?.name ?: CategoryLabelFormatter.format(budgetId),
                                                     style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
                                                 )
                                             }
@@ -325,7 +325,7 @@ fun VoiceAssistantDialog(
 
                             // 2. Independent Section: Categoría del Catálogo
                             Text(
-                                text = "2. Categoría Independiente (Catálogo):",
+                                text = "Categoría",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.secondary
@@ -336,27 +336,22 @@ fun VoiceAssistantDialog(
                                     .fillMaxWidth()
                                     .horizontalScroll(rememberScrollState())
                             ) {
-                                val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
-                                canonicalCategories.forEach { cat ->
-                                    val isSelected = CategoryNormalizer.normalize(state.categoryId) == cat
+                                val forType = state.categories.filter { it.type == null || it.type.equals(state.type, ignoreCase = true) }
+                                if (forType.isEmpty()) {
+                                    Text("El catálogo de categorías no está disponible.", style = MaterialTheme.typography.labelSmall)
+                                }
+                                forType.forEach { cat ->
                                     FilterChip(
-                                        selected = isSelected,
-                                        onClick = {
-                                            onIntent(RegisterMovementIntent.CategoryChanged(cat))
-                                        },
-                                        label = {
-                                            Text(
-                                                text = CategoryLabelFormatter.format(cat),
-                                                style = MaterialTheme.typography.labelSmall
-                                            )
-                                        }
+                                        selected = state.categoryId == cat.id,
+                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged(cat.id)) },
+                                        label = { Text(text = cat.name, style = MaterialTheme.typography.labelSmall) }
                                     )
                                 }
                             }
 
                             // 3. Independent Section: Tipo de Movimiento
                             Text(
-                                text = "3. Tipo de Movimiento:",
+                                text = "Tipo de movimiento",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.Bold
                             )
@@ -384,14 +379,14 @@ fun VoiceAssistantDialog(
                                 )
                             }
 
-                            val selectedCategory = state.categories.firstOrNull { CategoryNormalizer.normalize(it.id) == CategoryNormalizer.normalize(state.categoryId) }
+                            val selectedCategory = state.categories.firstOrNull { it.id == state.categoryId }
                             OutlinedButton(
                                 onClick = { categoryMenuExpanded = true },
                                 enabled = !state.isSaving,
                                 shape = RoundedCornerShape(14.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(selectedCategory?.name ?: "Catálogo Completo: ${CategoryLabelFormatter.format(state.categoryId).uppercase()}")
+                                Text(selectedCategory?.name ?: "Selecciona una categoría")
                             }
                             DropdownMenu(
                                 expanded = categoryMenuExpanded,
@@ -399,7 +394,7 @@ fun VoiceAssistantDialog(
                             ) {
                                 state.categories.forEach { category ->
                                     DropdownMenuItem(
-                                        text = { Text("${category.name} · ${category.id}") },
+                                        text = { Text(category.name) },
                                         onClick = {
                                             onIntent(RegisterMovementIntent.CategoryChanged(category.id))
                                             onIntent(

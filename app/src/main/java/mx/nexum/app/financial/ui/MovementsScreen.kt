@@ -50,6 +50,11 @@ import androidx.compose.ui.unit.dp
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ArrowDownRight
 import compose.icons.tablericons.Coin
+import compose.icons.tablericons.ShoppingCart
+import compose.icons.tablericons.Home
+import compose.icons.tablericons.Car
+import compose.icons.tablericons.Heart
+import compose.icons.tablericons.Bulb
 import compose.icons.tablericons.Receipt
 import compose.icons.tablericons.Trash
 import compose.icons.tablericons.TrendingUp
@@ -111,7 +116,7 @@ fun MovementsScreen(
                 .fillMaxSize()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
-            Column(modifier = Modifier.padding(end = 56.dp)) {
+            Column(modifier = Modifier) {
                 Text(
                     text = "HISTORIAL DE MOVIMIENTOS",
                     style = MaterialTheme.typography.labelMedium,
@@ -143,9 +148,11 @@ fun MovementsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
+            var showRange by remember { mutableStateOf(state.fromDate.isNotBlank() || state.toDate.isNotBlank()) }
+            TextButton(onClick = { showRange = !showRange }) { Text(if (showRange) "Ocultar filtro de fechas" else "Filtrar por fechas") }
             var fromInput by remember(state.fromDate) { mutableStateOf(state.fromDate) }
             var toInput by remember(state.toDate) { mutableStateOf(state.toDate) }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showRange) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 OutlinedTextField(
                     value = fromInput, onValueChange = { fromInput = it.take(10) },
                     label = { Text("Desde AAAA-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f)
@@ -155,7 +162,7 @@ fun MovementsScreen(
                     label = { Text("Hasta AAAA-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f)
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (showRange) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { onIntent(MovementsListIntent.RangeChanged(fromInput.trim(), toInput.trim())) }) { Text("Aplicar rango") }
                 if (state.fromDate.isNotBlank() || state.toDate.isNotBlank()) {
                     TextButton(onClick = { fromInput = ""; toInput = ""; onIntent(MovementsListIntent.RangeChanged("", "")) }) { Text("Quitar rango") }
@@ -193,7 +200,7 @@ fun MovementsScreen(
                     grouped.forEach { (day, dayMovements) ->
                         item(key = "day-$day") {
                             Text(
-                                text = day,
+                                text = dayLabel(day),
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.padding(top = 6.dp)
@@ -463,6 +470,29 @@ fun MovementsScreen(
 
 private data class MovementAmountStyle(val accent: Color, val prefix: String)
 
+/** Icono de presentación por categoría; el identificador contractual nunca se modifica. */
+internal fun categoryIcon(categoryId: String, type: String): ImageVector {
+    val id = categoryId.lowercase()
+    return when {
+        listOf("food", "comida", "restaurant", "grocer", "super", "market").any { id.contains(it) } -> TablerIcons.ShoppingCart
+        listOf("hous", "rent", "vivienda", "hogar", "home").any { id.contains(it) } -> TablerIcons.Home
+        listOf("transport", "car", "gas", "fuel").any { id.contains(it) } -> TablerIcons.Car
+        listOf("health", "salud", "medic").any { id.contains(it) } -> TablerIcons.Heart
+        listOf("util", "servic", "electric", "water", "internet").any { id.contains(it) } -> TablerIcons.Bulb
+        else -> movementIcon(type)
+    }
+}
+
+private fun dayLabel(isoDay: String): String {
+    val day = runCatching { java.time.LocalDate.parse(isoDay) }.getOrNull() ?: return isoDay
+    val today = java.time.LocalDate.now()
+    return when (day) {
+        today -> "Hoy"
+        today.minusDays(1) -> "Ayer"
+        else -> day.format(java.time.format.DateTimeFormatter.ofPattern("d 'de' MMMM yyyy", java.util.Locale("es", "MX")))
+    }
+}
+
 private fun movementIcon(type: String): ImageVector = when (type.lowercase()) {
     "income" -> TablerIcons.TrendingUp
     "expense" -> TablerIcons.ArrowDownRight
@@ -488,7 +518,7 @@ private fun MovementItemCard(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            NexumIconBadge(icon = movementIcon(movement.type), tint = style.accent)
+            NexumIconBadge(icon = categoryIcon(movement.categoryId, movement.type), tint = style.accent)
             Spacer(modifier = Modifier.size(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(

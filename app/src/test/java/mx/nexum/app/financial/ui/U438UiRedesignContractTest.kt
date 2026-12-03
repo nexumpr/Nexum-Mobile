@@ -22,16 +22,17 @@ class U438UiRedesignContractTest {
     @Test
     fun navegacionMantieneFabsYEnviaEstadoExistenteAHome() {
         val shell = ui("MainAppShell.kt")
-        val tabsBlock = shell.substringAfter("val tabs = listOf(").substringBefore(")")
+        val tabsBlock = shell.substringAfter("bottomBar = {").substringBefore("innerPadding")
         val homeCall = shell
             .substringAfter("MainTab.Summary -> FinancialSummaryScreen(")
             .substringBefore("MainTab.Movements")
 
         assertFalse(tabsBlock.contains("MainTab.Settings"))
-        assertTrue(shell.contains("contentDescription = \"Bandeja de Notificaciones\""))
+        assertTrue(shell.contains("onNotifications = {"))
+        assertTrue(ui("NexumTopBar.kt").contains("\"Notificaciones\""))
         assertTrue(shell.contains("Icons.Default.Mic"))
         assertTrue(shell.contains("contentDescription = \"Registrar por voz\""))
-        assertTrue(shell.contains("if (index == 2)"))
+        assertTrue(tabsBlock.indexOf("MainTab.Movements") < tabsBlock.indexOf("Icons.Default.Mic") && tabsBlock.indexOf("Icons.Default.Mic") < tabsBlock.indexOf("MainTab.Goals"))
         assertFalse(shell.contains("Text(\"🎙️\""))
         assertTrue(shell.contains("onOpenSettings = { selectedTab = MainTab.Settings }"))
         assertTrue(homeCall.contains("displayName = if (guestDemo) \"Invitado\" else profileState.displayName"))
@@ -39,7 +40,7 @@ class U438UiRedesignContractTest {
         assertTrue(homeCall.contains("demoScope = settingsState.demoScope"))
         assertTrue(homeCall.contains("demoActive = settingsState.demoActive"))
         assertTrue(homeCall.contains("streakCelebrationKey = homeStreakCelebrationKey"))
-        assertFalse(homeCall.contains("onOpenVoice"))
+        assertTrue(homeCall.contains("onOpenVoice = ::openVoiceOverlay"))
         assertFalse(homeCall.contains("onOpenManualMovement"))
         assertTrue(homeCall.contains("onOpenSettings = { selectedTab = MainTab.Settings }"))
     }
@@ -48,19 +49,17 @@ class U438UiRedesignContractTest {
     fun homeMuestraCabeceraYEstadosSinCodigosTecnicos() {
         val home = ui("FinancialSummaryScreen.kt")
 
-        assertTrue(home.contains("Hola, ${'$'}{displayName.ifBlank { \"Usuario\" }}"))
-        assertTrue(home.contains("maxLines = 2"))
-        assertTrue(home.contains("overflow = TextOverflow.Clip"))
+        assertTrue(ui("NexumTopBar.kt").contains("Hola, "))
+        assertTrue(home.contains("overflow = TextOverflow.Ellipsis"))
         assertTrue(home.contains("text = \"SALDO NETO DEL PERIODO\""))
         assertTrue(home.contains("verticalScroll(rememberScrollState())"))
         assertFalse(home.contains("\"V6\""))
-        assertFalse(home.contains("Registrar por voz"))
-        assertFalse(home.contains("Agregar gasto"))
+        assertTrue(home.contains("Registrar por voz"))
+        assertTrue(home.contains("Agregar gasto"))
         assertFalse(home.contains("LCD_VIEWFINDER"))
         assertFalse(home.contains("CAM_VIEWFINDER"))
         assertFalse(home.contains("PANEL FINANCIERO ESQUEUMÓRFICO"))
         assertFalse(home.contains("text = demoScope.uppercase()"))
-        assertTrue(home.contains("\"CUENTA ACTIVA\""))
     }
 
     @Test
@@ -68,7 +67,7 @@ class U438UiRedesignContractTest {
         val analytics = ui("AnalyticsScreen.kt")
 
         assertFalse(analytics.contains("🔥 Racha de Ahorro"))
-        assertTrue(analytics.contains("AnalyticsIntent.PeriodChanged(period)"))
+        assertTrue(analytics.contains("AnalyticsIntent.PeriodChanged(periods[it])"))
         assertTrue(analytics.contains("recentPeriods(state.period)"))
         assertTrue(analytics.contains("Distribución de Gastos por Categoría"))
         assertTrue(analytics.contains("Recomendaciones financieras"))
@@ -80,7 +79,7 @@ class U438UiRedesignContractTest {
     fun recurrentesReservaEspacioYRepartePesosSinPartirPalabras() {
         val recurring = ui("RecurringPaymentsScreen.kt")
 
-        assertTrue(recurring.contains("padding(end = 56.dp)"))
+        assertFalse(recurring.contains("padding(end = 56.dp)"))
         assertTrue(recurring.contains("Modifier.weight(0.68f)"))
         assertTrue(recurring.contains("Modifier.weight(0.32f)"))
         assertTrue(recurring.contains("TextOverflow.Ellipsis"))

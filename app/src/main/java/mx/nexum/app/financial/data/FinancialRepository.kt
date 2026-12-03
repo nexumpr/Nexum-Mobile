@@ -91,6 +91,9 @@ import java.util.UUID
 
 data class MovementsPage(val items: List<MovementOleada2Dto>, val nextCursor: String?)
 
+/** E034: detalle de un pago recurrente con el ETag vigente. */
+data class RecurringDetail(val payment: RecurringPaymentOleada2Dto, val etag: String?)
+
 /** E029: detalle de un movimiento con el ETag vigente para el PATCH de E030. */
 data class MovementDetail(val movement: MovementOleada2Dto, val etag: String?)
 
@@ -103,7 +106,8 @@ interface FinancialRepository {
     suspend fun getFinancialSummary(): AuthResult<FinancialSummaryResponse>
     /** E025 con importe decimal exacto (sin pasar por Double). */
     suspend fun updateIncomeExact(amount: String, frequency: String): AuthResult<IncomeDto> =
-        updateIncome(amount.toDoubleOrNull() ?: 0.0, frequency)
+        amount.toDoubleOrNull()?.let { updateIncome(it, frequency) }
+            ?: AuthResult.Failure(mx.nexum.app.auth.data.AuthError(mx.nexum.app.auth.data.AuthErrorKind.VALIDATION, "El importe no es válido."))
     suspend fun getMovements(page: Int? = null, limit: Int? = null): AuthResult<List<MovementDto>>
     suspend fun createMovement(request: CreateMovementRequest): AuthResult<MovementDto>
     suspend fun getMovementDetail(movementId: String): AuthResult<MovementDto>
@@ -162,6 +166,9 @@ interface FinancialRepository {
         }
 
     suspend fun createMovementOleada2(request: CreateMovementOleada2Request, idempotencyKey: String? = null): AuthResult<MovementOleada2Dto>
+    /** E034 */
+    suspend fun getRecurringPaymentDetailOleada2(recurringPaymentId: String): AuthResult<RecurringDetail> =
+        throw UnsupportedOperationException("getRecurringPaymentDetailOleada2 no implementado")
     /** E029 */
     suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
         throw UnsupportedOperationException("getMovementDetailOleada2 no implementado")
@@ -218,7 +225,7 @@ interface FinancialRepository {
         AuthError(AuthErrorKind.UNKNOWN, "Operación no disponible en esta implementación.")
     )
     suspend fun getReminders(limit: Int? = null, cursor: String? = null, active: Boolean? = null): AuthResult<PageOfReminderResponse>
-    suspend fun createReminder(title: String, dueAt: String, timezone: String = "America/Mexico_City", frequency: String? = null, idempotencyKey: String? = null): AuthResult<ReminderDto>
+    suspend fun createReminder(title: String, dueAt: String, timezone: String = java.util.TimeZone.getDefault().id, frequency: String? = null, idempotencyKey: String? = null): AuthResult<ReminderDto>
     suspend fun updateReminder(reminderId: String, ifMatch: String, title: String? = null, dueAt: String? = null, active: Boolean? = null, frequency: String? = null): AuthResult<ReminderDto>
     suspend fun deleteReminder(reminderId: String): AuthResult<Unit>
     suspend fun getHealthLive(): AuthResult<HealthDto>
@@ -736,6 +743,17 @@ class FinancialRepositoryImpl(
                 pages++
             } while (cursor != null && pages < 20)
             AuthResult.Success(all.toList())
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun getRecurringPaymentDetailOleada2(recurringPaymentId: String): AuthResult<RecurringDetail> =
+        try {
+            val response = api.getRecurringPaymentDetailOleada2(authHeader(), recurringPaymentId)
+            when (val result = responseResult(response, "Error al consultar el pago recurrente.")) {
+                is AuthResult.Success -> AuthResult.Success(RecurringDetail(result.data, response.etag { it.version }))
+                is AuthResult.Failure -> AuthResult.Failure(result.error)
+            }
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }

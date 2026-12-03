@@ -21,7 +21,10 @@ data class RecurringPaymentsUiState(
     val frequencies: List<mx.nexum.app.financial.data.dto.FrequencyDto> = emptyList(),
     val successCount: Int = 0,
     val errorMessage: String? = null,
-    val conflictMessage: String? = null
+    val conflictMessage: String? = null,
+    val detail: RecurringPaymentOleada2Dto? = null,
+    val detailLoading: Boolean = false,
+    val detailError: String? = null
 ) : UiState
 
 sealed interface RecurringPaymentsIntent : UiIntent {
@@ -43,6 +46,8 @@ sealed interface RecurringPaymentsIntent : UiIntent {
     ) : RecurringPaymentsIntent
     data class RecordPayment(val paymentId: String, val amount: String) : RecurringPaymentsIntent
     data class DeletePayment(val paymentId: String) : RecurringPaymentsIntent
+    data class OpenDetail(val paymentId: String) : RecurringPaymentsIntent
+    data object CloseDetail : RecurringPaymentsIntent
 }
 
 @Suppress("unused")
@@ -78,6 +83,30 @@ class RecurringPaymentsViewModel(
             )
             is RecurringPaymentsIntent.RecordPayment -> recordPayment(intent.paymentId, intent.amount)
             is RecurringPaymentsIntent.DeletePayment -> deletePayment(intent.paymentId)
+            is RecurringPaymentsIntent.OpenDetail -> openDetail(intent.paymentId)
+            RecurringPaymentsIntent.CloseDetail -> setState { copy(detail = null, detailError = null, detailLoading = false) }
+        }
+    }
+
+    private var detailRequest = 0
+
+    /** muestra el detalle de inmediato con lo conocido y lo reemplaza por la versión vigente del servidor. */
+    private fun openDetail(paymentId: String) {
+        val known = currentState.payments.firstOrNull { it.id == paymentId }
+        val ticket = ++detailRequest
+        setState { copy(detail = known, detailLoading = true, detailError = null) }
+        launchSafely(onError = { setState { copy(detailLoading = false, detailError = "No fue posible consultar el detalle.") } }) {
+            when (val result = financialRepository.getRecurringPaymentDetailOleada2(paymentId)) {
+                is AuthResult.Success -> if (ticket == detailRequest) setState {
+                    copy(
+                        detail = result.data.payment,
+                        detailLoading = false,
+                        payments = payments.map { if (it.id == paymentId) result.data.payment else it },
+                        etags = result.data.etag?.let { etags + (paymentId to it) } ?: etags
+                    )
+                }
+                is AuthResult.Failure -> if (ticket == detailRequest) setState { copy(detailLoading = false, detailError = result.error.message) }
+            }
         }
     }
 
@@ -287,7 +316,9 @@ class RecurringPaymentsViewModel(
 
 /** Normaliza un importe escrito por el usuario a decimal exacto de dos posiciones (sin pasar por Double). */
 internal fun canonicalMoney(raw: String): String? {
-    val cleaned = raw.replace("$", "").replace(",", "").trim()
+    val trimmed = raw.replace("$", "").trim()
+    // La coma solo se admite como separador de miles bien formado ("1,234.50"); "1,5" es ambiguo y se rechaza.
+    val cleaned = if (Regex("^[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]{1,2})?$").matches(trimmed)) trimmed.replace(",", "") else trimmed
     if (!Regex("^[0-9]{1,12}(\\.[0-9]{1,2})?$").matches(cleaned)) return null
     return java.math.BigDecimal(cleaned).setScale(2).toPlainString()
 }

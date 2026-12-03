@@ -192,7 +192,7 @@ class NotificationsViewModel(
             }
             if (currentState.isLoading) return@launch
 
-            val resolvedTimeZone = timeZone ?: base.timeZone ?: "America/Mexico_City"
+            val resolvedTimeZone = timeZone ?: base.timeZone ?: java.util.TimeZone.getDefault().id
             if (!TimeZone.getAvailableIDs().contains(resolvedTimeZone)) {
                 setState { copy(errorMessage = "La zona horaria debe ser un identificador IANA válido.") }
                 return@launch

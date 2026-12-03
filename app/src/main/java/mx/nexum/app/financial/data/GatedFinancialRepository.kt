@@ -144,6 +144,8 @@ class GatedFinancialRepository(
         guarded { delegate.updateIncomeExact(amount, frequency) }
     override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?, from: String?, to: String?): AuthResult<MovementsPage> =
         guarded { delegate.getMovementsPage(limit, cursor, type, from, to) }
+    override suspend fun getRecurringPaymentDetailOleada2(recurringPaymentId: String): AuthResult<RecurringDetail> =
+        guarded { delegate.getRecurringPaymentDetailOleada2(recurringPaymentId) }
     override suspend fun getMovementDetailOleada2(movementId: String): AuthResult<MovementDetail> =
         guarded { delegate.getMovementDetailOleada2(movementId) }
     override suspend fun updateMovementOleada2(
