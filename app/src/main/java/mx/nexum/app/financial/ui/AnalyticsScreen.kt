@@ -82,13 +82,33 @@ fun AnalyticsScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(10.dp))
-            val periods = recentPeriods(state.period)
+            val periods = recentPeriods()
+            var showMonthPicker by remember { mutableStateOf(false) }
             NexumSegmentedSwitch(
-                options = periods,
-                selectedIndex = periods.indexOf(state.period).coerceAtLeast(0),
+                options = periods.map { shortPeriodLabel(it) },
+                selectedIndex = periods.indexOf(state.period),
                 onSelect = { onIntent(AnalyticsIntent.PeriodChanged(periods[it])) },
                 modifier = Modifier.padding(horizontal = 0.dp)
             )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                TextButton(onClick = { showMonthPicker = true }) {
+                    Text(if (state.period in periods) "Elegir otro mes" else "Mes: ${periodLabel(state.period)}")
+                }
+                if (state.period != periods.last()) {
+                    TextButton(onClick = { onIntent(AnalyticsIntent.PeriodChanged(periods.last())) }) { Text("Volver al mes actual") }
+                }
+            }
+            if (showMonthPicker) {
+                MonthPickerDialog(
+                    selected = state.period,
+                    onDismiss = { showMonthPicker = false },
+                    onPick = { showMonthPicker = false; onIntent(AnalyticsIntent.PeriodChanged(it)) }
+                )
+            }
             Spacer(modifier = Modifier.height(16.dp))
 
             if (state.isLoading) {
@@ -156,7 +176,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ) {
                                 Text(
-                                    text = if (state.hasEnoughData) "No hay recomendaciones disponibles para este periodo." else "Aún no hay suficiente historial para generar recomendaciones personalizadas.",
+                                    text = if (state.hasEnoughData) "Con tus movimientos de este periodo, el modelo no emitió recomendaciones." else "Aún no hay suficiente historial en este periodo (se necesitan al menos 12 movimientos en 2 categorías) para generar recomendaciones personalizadas.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)
@@ -474,29 +494,9 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurface
             )
-            Spacer(modifier = Modifier.height(8.dp))
-            Surface(
-                shape = RoundedCornerShape(8.dp),
-                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(modifier = Modifier.padding(10.dp)) {
-                    Text(
-                        text = "Estrategia Financiera Viable:",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = MaterialTheme.colorScheme.secondary
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = getViableAdvice(recommendation.title, recommendation.reason),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSecondaryContainer
-                    )
-                }
-            }
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "${recommendation.disclaimer}",
+                text = "Modelo ${recommendation.modelVersion} · ${recommendation.disclaimer}",
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -504,30 +504,71 @@ private fun RecommendationCard(recommendation: RecommendationDto) {
     }
 }
 
-private fun getViableAdvice(title: String, reason: String): String {
-    val combined = "$title $reason".lowercase()
-    return when {
-        combined.contains("gasto") || combined.contains("comida") || combined.contains("redu") || combined.contains("gastar") ->
-            "Intenta aplicar la regla 50/30/20: destina 50% a necesidades básicas, 30% a deseos y 20% a ahorro intencional. Reduce un 10% en gastos hormiga semanales."
-        combined.contains("ahorro") || combined.contains("meta") ->
-            "Automatiza una transferencia fija a tus metas de ahorro cada vez que recibas un ingreso; esto acelera tu progreso sin depender de la fuerza de voluntad."
-        combined.contains("presupuesto") || combined.contains("limite") ->
-            "Establece topes semanales en lugar de mensuales para tus categorías principales; así detectas desviaciones a tiempo antes de superar el límite."
-        else ->
-            "Revisa tus movimientos recientes en busca de suscripciones o gastos recurrentes que no utilices activamente y redirige ese dinero a tu fondo de emergencia."
-    }
+private val monthNames = listOf("Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre")
+
+/** Ventana fija anclada al mes actual (los 3 últimos meses); no depende del periodo elegido. */
+private fun recentPeriods(): List<String> {
+    val now = java.time.YearMonth.now()
+    return (2L downTo 0L).map { now.minusMonths(it).toString() }
 }
 
-private fun recentPeriods(current: String): List<String> {
-    val parts = current.split("-")
-    val year = parts.getOrNull(0)?.toIntOrNull() ?: 2026
-    val month = parts.getOrNull(1)?.toIntOrNull() ?: 11
-    return (2 downTo 0).map { offset ->
-        val absolute = year * 12 + (month - 1) - offset
-        val periodYear = absolute / 12
-        val periodMonth = (absolute % 12) + 1
-        "$periodYear-${periodMonth.toString().padStart(2, '0')}"
-    }
+private fun shortPeriodLabel(period: String): String {
+    val ym = runCatching { java.time.YearMonth.parse(period) }.getOrNull() ?: return period
+    return "${monthNames[ym.monthValue - 1].take(3)} ${ym.year}"
+}
+
+private fun periodLabel(period: String): String {
+    val ym = runCatching { java.time.YearMonth.parse(period) }.getOrNull() ?: return period
+    return "${monthNames[ym.monthValue - 1]} ${ym.year}"
+}
+
+@Composable
+private fun MonthPickerDialog(selected: String, onDismiss: () -> Unit, onPick: (String) -> Unit) {
+    val now = java.time.YearMonth.now()
+    var year by remember { mutableStateOf(runCatching { java.time.YearMonth.parse(selected).year }.getOrDefault(now.year)) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Elegir mes") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { year -= 1 }, enabled = year > 2000) { Text("‹") }
+                    Text(year.toString(), style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold))
+                    TextButton(onClick = { year += 1 }, enabled = year < now.year) { Text("›") }
+                }
+                monthNames.chunked(3).forEachIndexed { row, names ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        names.forEachIndexed { col, name ->
+                            val ym = java.time.YearMonth.of(year, row * 3 + col + 1)
+                            val isSelected = ym.toString() == selected
+                            val future = ym.isAfter(now)
+                            val shape = RoundedCornerShape(12.dp)
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(shape)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant)
+                                    .then(if (future) Modifier else Modifier.clickable { onPick(ym.toString()) })
+                                    .padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    name.take(3),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = when {
+                                        future -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f)
+                                        isSelected -> MaterialTheme.colorScheme.onPrimary
+                                        else -> MaterialTheme.colorScheme.onSurface
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    )
 }
 
 @Preview(showBackground = true)

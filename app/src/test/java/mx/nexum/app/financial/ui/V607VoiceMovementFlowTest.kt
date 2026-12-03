@@ -374,6 +374,30 @@ class V607VoiceMovementFlowTest {
     }
 
     @Test
+    fun movimientosRegistraEnLaFechaElegidaYSinFechaUsaAhora() = runTest {
+        val createCalls = mutableListOf<Pair<CreateMovementOleada2Request, String>>()
+        val viewModel = MovementsListViewModel(
+            movementsPorts(createCalls = createCalls, createResult = { request, _ -> AuthResult.Success(movement(request)) }, newKey = { "k-${createCalls.size}" })
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+        val past = java.time.LocalDate.now().minusDays(20)
+        viewModel.onIntent(MovementsListIntent.CreateMovement("Café", "45.00", "cat-1", "expense", past))
+        testDispatcher.scheduler.advanceUntilIdle()
+        val expected = past.atTime(12, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toString()
+        assertEquals(expected, createCalls.last().first.occurredAt)
+
+        viewModel.onIntent(MovementsListIntent.CreateMovement("Café", "46.00", "cat-1", "expense"))
+        testDispatcher.scheduler.advanceUntilIdle()
+        val sent = java.time.Instant.parse(createCalls.last().first.occurredAt)
+        assertTrue(java.time.Duration.between(sent, java.time.Instant.now()).abs().seconds < 60)
+
+        // un día futuro nunca se envía como futuro
+        viewModel.onIntent(MovementsListIntent.CreateMovement("Café", "47.00", "cat-1", "expense", java.time.LocalDate.now().plusDays(5)))
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(java.time.Instant.parse(createCalls.last().first.occurredAt).isBefore(java.time.Instant.now().plusSeconds(60)))
+    }
+
+    @Test
     fun movimientosValidaDecimalYCategoriaYReutilizaClaveEnReintentos() = runTest {
         val createCalls = mutableListOf<Pair<CreateMovementOleada2Request, String>>()
         var attempts = 0

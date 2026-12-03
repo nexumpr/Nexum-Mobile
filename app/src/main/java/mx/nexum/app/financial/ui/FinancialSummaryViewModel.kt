@@ -30,6 +30,8 @@ data class FinancialSummaryUiState(
     val scheduledPaymentsTotal: String? = null,
     val scheduledPreview: List<mx.nexum.app.financial.data.dto.RecurringPaymentOleada2Dto> = emptyList(),
     /** distribución real del gasto; null mientras no se haya podido consultar. */
+    /** Previsión del periodo (ingreso habitual, compromisos y movimientos); null mientras no se haya podido calcular. */
+    val forecast: mx.nexum.app.financial.domain.forecast.PeriodForecast? = null,
     val categoryShares: List<mx.nexum.app.financial.data.dto.CategoryAnalyticDto>? = null,
     /** primera recomendación real del servidor; nunca se genera en el dispositivo. */
     val tip: mx.nexum.app.financial.data.dto.RecommendationDto? = null,
@@ -58,7 +60,8 @@ class FinancialSummaryViewModel(
     private val loadConfiguredIncome: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.IncomeDto>)? = null,
     private val loadScheduledPayments: (suspend () -> AuthResult<List<mx.nexum.app.financial.data.dto.RecurringPaymentOleada2Dto>>)? = null,
     private val loadCategoryShares: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.PageOfCategoryAnalyticResponse>)? = null,
-    private val loadTip: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.PageOfRecommendationResponse>)? = null
+    private val loadTip: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.PageOfRecommendationResponse>)? = null,
+    private val loadForecast: (suspend (java.time.YearMonth, java.time.ZoneId, String?, String?) -> AuthResult<mx.nexum.app.financial.domain.forecast.PeriodForecast>)? = null
 ) : MviViewModel<FinancialSummaryUiState, FinancialSummaryIntent, FinancialSummaryEffect>(FinancialSummaryUiState()) {
 
     constructor(repository: FinancialRepository) : this(
@@ -66,7 +69,8 @@ class FinancialSummaryViewModel(
         loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) },
         loadDashboardData = { repository.getDashboard() },
         loadConfiguredIncome = { repository.getIncome() },
-        loadScheduledPayments = { repository.getAllRecurringPaymentsOleada2(active = true) }
+        loadScheduledPayments = { repository.getAllRecurringPaymentsOleada2() },
+        loadForecast = { p, z, a, f -> mx.nexum.app.financial.domain.forecast.PeriodForecastEngine.load(repository, p, z, a, f) }
     )
 
     constructor(
@@ -78,9 +82,10 @@ class FinancialSummaryViewModel(
         loadRecentMovementsData = { repository.getMovementsOleada2(limit = 5) },
         loadDashboardData = { repository.getDashboard() },
         loadConfiguredIncome = { repository.getIncome() },
-        loadScheduledPayments = { repository.getRecurringPaymentsOleada2() },
+        loadScheduledPayments = { repository.getAllRecurringPaymentsOleada2() },
         loadCategoryShares = { repository.getCategoryAnalytics() },
-        loadTip = { repository.getRecommendations() }
+        loadTip = { repository.getRecommendations() },
+        loadForecast = { p, z, a, f -> mx.nexum.app.financial.domain.forecast.PeriodForecastEngine.load(repository, p, z, a, f) }
     )
 
     init {
@@ -149,6 +154,13 @@ class FinancialSummaryViewModel(
                     // Un monto inválido deja el total como no disponible (nunca se sustituye por 0).
                     val total = if (amounts.any { it == null }) null else amounts.filterNotNull().fold(java.math.BigDecimal.ZERO) { acc, v -> acc + v }
                     setState { copy(scheduledPaymentsCount = active.size, scheduledPaymentsTotal = total?.setScale(2)?.toPlainString(), scheduledPreview = active.sortedBy { it.nextDueDate }.take(3)) }
+                }
+            }
+            loadForecast?.let { fetch ->
+                val zone = java.time.ZoneId.systemDefault()
+                val period = currentState.period?.let { runCatching { java.time.YearMonth.parse(it) }.getOrNull() } ?: java.time.YearMonth.now(zone)
+                (runCatching { fetch(period, zone, currentState.configuredIncome, currentState.configuredFrequency) }.getOrNull() as? AuthResult.Success)?.let { r ->
+                    setState { copy(forecast = r.data) }
                 }
             }
             loadCategoryShares?.let { fetch ->

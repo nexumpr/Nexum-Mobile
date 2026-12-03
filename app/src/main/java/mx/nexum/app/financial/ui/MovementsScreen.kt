@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -85,6 +86,8 @@ fun MovementsScreen(
     modifier: Modifier = Modifier
 ) {
     var showAddDialog by remember { mutableStateOf(false) }
+    var dateInput by remember { mutableStateOf(java.time.LocalDate.now()) }
+    var showDatePicker by remember { mutableStateOf(false) }
     var pendingDelete by remember { mutableStateOf<MovementOleada2Dto?>(null) }
     var filter by remember { mutableStateOf(MovementFilter.ALL) }
 
@@ -105,6 +108,8 @@ fun MovementsScreen(
     // Sin selección automática: la categoría la elige el usuario entre las del catálogo real.
     val chosenCategory = (selectedBudgetInput ?: categoryInput).takeIf { id -> catalogForType.any { it.id == id } }.orEmpty()
     val visible = state.movements
+    val showCommitments = (filter == MovementFilter.ALL || filter == MovementFilter.EXPENSE) && state.fromDate.isBlank() && state.toDate.isBlank() && state.commitments.isNotEmpty()
+    var payTarget by remember { mutableStateOf<mx.nexum.app.financial.domain.forecast.Commitment?>(null) }
     val grouped = visible.groupBy { it.occurredAt.take(10) }
 
     Box(
@@ -182,7 +187,7 @@ fun MovementsScreen(
 
             if (state.isLoading) {
                 NexumLoading(label = "Cargando movimientos…")
-            } else if (visible.isEmpty()) {
+            } else if (visible.isEmpty() && !showCommitments) {
                 NexumEmptyState(
                     icon = TablerIcons.Receipt,
                     title = if (state.movements.isEmpty()) "Aún no tienes movimientos" else "Sin resultados en este filtro",
@@ -198,6 +203,19 @@ fun MovementsScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                     contentPadding = PaddingValues(bottom = 96.dp)
                 ) {
+                    if (showCommitments) {
+                        item(key = "commit-header") {
+                            Text(
+                                text = "Compromisos del periodo",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(top = 6.dp)
+                            )
+                        }
+                        items(state.commitments, key = { "c-${it.rule.id}-${it.dueDate}" }) { c ->
+                            CommitmentCard(c, paying = state.payingRuleId == c.rule.id, onPay = { payTarget = c })
+                        }
+                    }
                     grouped.forEach { (day, dayMovements) ->
                         item(key = "day-$day") {
                             Text(
@@ -239,6 +257,31 @@ fun MovementsScreen(
                 .padding(24.dp)
         ) {
             Icon(Icons.Default.Add, contentDescription = "Nuevo Movimiento")
+        }
+
+        payTarget?.let { c ->
+            var amountInput by remember(c.rule.id, c.dueDate) { mutableStateOf(c.rule.amount) }
+            NexumCloseOnSuccess(state.successCount + (if (state.payingRuleId == null) 0 else 1)) { }
+            AlertDialog(
+                onDismissRequest = { if (state.payingRuleId == null) payTarget = null },
+                title = { Text("Registrar pago", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("¿Confirmas el pago de «${c.rule.name}» con vencimiento ${c.dueDate}? Se creará un gasto en tus movimientos y el compromiso dejará de contarse como pendiente.")
+                        OutlinedTextField(value = amountInput, onValueChange = { amountInput = it }, label = { Text("Monto pagado") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        enabled = state.payingRuleId == null,
+                        onClick = {
+                            onIntent(MovementsListIntent.PayCommitment(c.rule.id, c.dueDate.toString(), amountInput))
+                            payTarget = null
+                        }
+                    ) { Text("Confirmar pago") }
+                },
+                dismissButton = { TextButton(onClick = { payTarget = null }) { Text("Cancelar") } }
+            )
         }
 
         pendingDelete?.let { target ->
@@ -313,6 +356,14 @@ fun MovementsScreen(
             )
         }
 
+        if (showAddDialog && showDatePicker) {
+            MovementDatePickerDialog(
+                initial = dateInput,
+                onDismiss = { showDatePicker = false },
+                onPick = { dateInput = it; showDatePicker = false }
+            )
+        }
+
         if (showAddDialog) {
             NexumCloseOnSuccess(state.successCount) {
                 showAddDialog = false
@@ -320,6 +371,7 @@ fun MovementsScreen(
                 amountInput = ""
                 selectedBudgetInput = null
                 categoryInput = ""
+                dateInput = java.time.LocalDate.now()
             }
             AlertDialog(
                 onDismissRequest = { if (!state.isSaving) showAddDialog = false },
@@ -344,6 +396,9 @@ fun MovementsScreen(
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             modifier = Modifier.fillMaxWidth()
                         )
+                        OutlinedButton(onClick = { showDatePicker = true }, modifier = Modifier.fillMaxWidth()) {
+                            Text("Fecha: " + dateInput.format(java.time.format.DateTimeFormatter.ofPattern("dd/MM/yyyy")))
+                        }
 
                         // 1. Independent Budget Selector (Optional)
                         if (configuredBudgets.isNotEmpty()) {
@@ -452,7 +507,7 @@ fun MovementsScreen(
                     Button(
                         enabled = !state.isSaving && conceptInput.isNotBlank() && amountInput.isNotBlank() && chosenCategory.isNotBlank(),
                         onClick = {
-                            onIntent(MovementsListIntent.CreateMovement(conceptInput.trim(), amountInput.trim(), chosenCategory, typeInput))
+                            onIntent(MovementsListIntent.CreateMovement(conceptInput.trim(), amountInput.trim(), chosenCategory, typeInput, dateInput))
                         }
                     ) {
                         Text(if (state.isSaving) "Registrando…" else "Registrar movimiento")
@@ -565,4 +620,50 @@ private fun MovementsPreview() {
             onIntent = {}
         )
     }
+}
+
+@Composable
+private fun CommitmentCard(c: mx.nexum.app.financial.domain.forecast.Commitment, paying: Boolean, onPay: () -> Unit) {
+    val amount = c.rule.amount.toBigDecimalOrNull()
+    mx.nexum.app.core.ui.NexumCard(modifier = Modifier.fillMaxWidth()) {
+      Column(Modifier.fillMaxWidth()) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(Modifier.weight(1f)) {
+                Text(c.rule.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(
+                    (if (c.isPaid) "Pagado " + (c.paidMovement?.occurredAt?.take(10) ?: "") else "Vence ${c.dueDate}") + " · " + (c.rule.type.let { if (it.equals("saving", true)) "Ahorro" else "Gasto" }),
+                    style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                Text(amount?.let { formatMoney(it) } ?: "—", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.ExtraBold))
+                mx.nexum.app.core.ui.NexumPill(text = if (c.isPaid) "Registrado" else "Programado", color = if (c.isPaid) MaterialTheme.colorScheme.primary else mx.nexum.app.ui.theme.NexumAmber)
+            }
+        }
+        if (!c.isPaid) TextButton(onClick = onPay, enabled = !paying) { Text(if (paying) "Registrando…" else "Registrar pago") }
+      }
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun MovementDatePickerDialog(initial: java.time.LocalDate, onDismiss: () -> Unit, onPick: (java.time.LocalDate) -> Unit) {
+    val utc = java.time.ZoneOffset.UTC
+    val todayMillis = java.time.LocalDate.now().atStartOfDay(utc).toInstant().toEpochMilli()
+    val pickerState = androidx.compose.material3.rememberDatePickerState(
+        initialSelectedDateMillis = initial.atStartOfDay(utc).toInstant().toEpochMilli(),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long) = utcTimeMillis <= todayMillis
+            override fun isSelectableYear(year: Int) = year <= java.time.LocalDate.now().year
+        }
+    )
+    androidx.compose.material3.DatePickerDialog(
+        onDismissRequest = onDismiss,
+        confirmButton = {
+            TextButton(onClick = {
+                pickerState.selectedDateMillis?.let { onPick(java.time.Instant.ofEpochMilli(it).atZone(utc).toLocalDate()) } ?: onDismiss()
+            }) { Text("Aceptar") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancelar") } }
+    ) { androidx.compose.material3.DatePicker(state = pickerState) }
 }

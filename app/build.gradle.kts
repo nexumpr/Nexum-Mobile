@@ -30,7 +30,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = computedVersionCode
-        versionName = "1.0.1"
+        versionName = "1.1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -172,9 +172,9 @@ afterEvaluate {
                 appendLine("  \"metadata\": {")
                 appendLine("    \"component\": {")
                 appendLine("      \"type\": \"application\",")
-                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.0.1\",")
+                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.1.0\",")
                 appendLine("      \"name\": \"Nexum-Mobile\",")
-                appendLine("      \"version\": \"1.0.1\"")
+                appendLine("      \"version\": \"1.1.0\"")
                 appendLine("    }")
                 appendLine("  },")
                 appendLine("  \"components\": [")

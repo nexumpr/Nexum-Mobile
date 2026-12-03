@@ -29,6 +29,9 @@ data class MovementsListUiState(
     val fromDate: String = "",
     val toDate: String = "",
     val rangeError: String? = null,
+    /** Compromisos recurrentes del periodo actual, con su estado Programado/Registrado. */
+    val commitments: List<mx.nexum.app.financial.domain.forecast.Commitment> = emptyList(),
+    val payingRuleId: String? = null,
     val detail: MovementOleada2Dto? = null,
     val detailEtag: String? = null,
     val detailLoading: Boolean = false,
@@ -44,7 +47,9 @@ sealed interface MovementsListIntent : UiIntent {
         val description: String,
         val amount: String,
         val categoryId: String,
-        val type: String
+        val type: String,
+        /** Día del movimiento; null = ahora. Nunca futuro. */
+        val date: java.time.LocalDate? = null
     ) : MovementsListIntent
 
     data object RetryCreateMovement : MovementsListIntent
@@ -54,6 +59,8 @@ sealed interface MovementsListIntent : UiIntent {
     data class RangeChanged(val from: String, val to: String) : MovementsListIntent
     data class OpenDetail(val movementId: String) : MovementsListIntent
     data object CloseDetail : MovementsListIntent
+    /** Registro de pago tras confirmación humana: el monto lo confirma la persona. */
+    data class PayCommitment(val ruleId: String, val dueDate: String, val amount: String) : MovementsListIntent
     data class EditMovement(val categoryId: String, val description: String, val occurredDate: String) : MovementsListIntent
 }
 
@@ -73,7 +80,9 @@ internal data class MovementsListPorts(
     val newIdempotencyKey: () -> String = { "android-mov-" + UUID.randomUUID().toString() },
     val loadMovementsPage: (suspend (type: String?, cursor: String?, from: String?, to: String?) -> AuthResult<mx.nexum.app.financial.data.MovementsPage>)? = null,
     val loadDetail: (suspend (String) -> AuthResult<mx.nexum.app.financial.data.MovementDetail>)? = null,
-    val updateMovement: (suspend (String, String, MovementPatchRequest) -> AuthResult<MovementOleada2Dto>)? = null
+    val updateMovement: (suspend (String, String, MovementPatchRequest) -> AuthResult<MovementOleada2Dto>)? = null,
+    val loadCommitments: (suspend () -> AuthResult<mx.nexum.app.financial.domain.forecast.PeriodForecast>)? = null,
+    val payCommitment: (suspend (ruleId: String, paidAt: String, amount: String, key: String) -> AuthResult<MovementOleada2Dto>)? = null
 ) {
     companion object {
         fun from(repository: FinancialRepository): MovementsListPorts = MovementsListPorts(
@@ -87,7 +96,13 @@ internal data class MovementsListPorts(
             newIdempotencyKey = { "android-mov-" + UUID.randomUUID().toString() },
             loadMovementsPage = { type, cursor, from, to -> repository.getMovementsPage(limit = 50, cursor = cursor, type = type, from = from, to = to) },
             loadDetail = { repository.getMovementDetailOleada2(it) },
-            updateMovement = { id, ifMatch, patch -> repository.updateMovementOleada2(id, ifMatch, patch) }
+            updateMovement = { id, ifMatch, patch -> repository.updateMovementOleada2(id, ifMatch, patch) },
+            loadCommitments = {
+                mx.nexum.app.financial.domain.forecast.PeriodForecastEngine.load(
+                    repository, java.time.YearMonth.now(java.time.ZoneId.systemDefault()), java.time.ZoneId.systemDefault(), null, null
+                )
+            },
+            payCommitment = { ruleId, paidAt, amount, key -> repository.recordRecurringPaymentPaymentOleada3(ruleId, paidAt, amount, "MXN", key) }
         )
     }
 }
@@ -122,6 +137,7 @@ class MovementsListViewModel internal constructor(
             }
             is MovementsListIntent.RangeChanged -> applyRange(intent.from, intent.to)
             is MovementsListIntent.OpenDetail -> openDetail(intent.movementId)
+            is MovementsListIntent.PayCommitment -> payCommitment(intent)
             MovementsListIntent.CloseDetail -> setState { copy(detail = null, detailEtag = null, detailError = null, editConflict = null) }
             is MovementsListIntent.EditMovement -> editMovement(intent)
         }
@@ -176,9 +192,41 @@ class MovementsListViewModel internal constructor(
                 is AuthResult.Success -> setState { copy(isLoading = false, movements = result.data, nextCursor = null) }
                 is AuthResult.Failure -> setState { copy(isLoading = false, errorMessage = result.error.message) }
             }
+            ports.loadCommitments?.let { fetch ->
+                (runCatching { fetch() }.getOrNull() as? AuthResult.Success)?.let { r -> setState { copy(commitments = r.data.commitments) } }
+            }
             when (val result = ports.loadCategories()) {
                 is AuthResult.Success -> setState { copy(categories = result.data.filter { it.isActive }) }
                 is AuthResult.Failure -> setState { copy(errorMessage = result.error.message) }
+            }
+        }
+    }
+
+    private val payKeys = mutableMapOf<String, String>()
+
+    private fun payCommitment(intent: MovementsListIntent.PayCommitment) {
+        val pay = ports.payCommitment ?: return
+        if (currentState.payingRuleId != null) return
+        val amount = canonicalMoney(intent.amount)
+        if (amount == null || amount.toBigDecimal().signum() <= 0) {
+            setState { copy(errorMessage = "El monto del pago no es válido.") }
+            return
+        }
+        val signature = "${intent.ruleId}|${intent.dueDate}|$amount"
+        val key = payKeys.getOrPut(signature) { "android-commit-" + UUID.randomUUID().toString() }
+        viewModelScope.launch {
+            setState { copy(payingRuleId = intent.ruleId, errorMessage = null) }
+            val zone = java.time.ZoneId.systemDefault()
+            val paidAt = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+            when (val result = pay(intent.ruleId, paidAt, amount, key)) {
+                is AuthResult.Success -> {
+                    payKeys.remove(signature)
+                    setState { copy(payingRuleId = null) }
+                    emitEffect(MovementsListEffect.ShowToast("Pago registrado."))
+                    FinancialMutationBus.publish(MutationKind.RECURRING_PAYMENT, "movements")
+                    loadMovements()
+                }
+                is AuthResult.Failure -> setState { copy(payingRuleId = null, errorMessage = result.error.message) }
             }
         }
     }
@@ -275,13 +323,21 @@ class MovementsListViewModel internal constructor(
         }
     }
 
+    /** Hoy o sin fecha: instante actual; día pasado: mediodía local de ese día, en UTC (RFC 3339). */
+    private fun occurredAtFor(date: java.time.LocalDate?): String {
+        val now = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+        val zone = java.time.ZoneId.systemDefault()
+        if (date == null || !date.isBefore(java.time.LocalDate.now(zone))) return now.toString()
+        return date.atTime(12, 0).atZone(zone).toInstant().toString()
+    }
+
     private fun createMovement(intent: MovementsListIntent.CreateMovement) {
         val draft = MovementDraft(
             description = intent.description.trim(),
             amount = canonicalMoney(intent.amount) ?: intent.amount.trim(),
             categoryId = intent.categoryId,
             type = intent.type,
-            occurredAt = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
+            occurredAt = occurredAtFor(intent.date)
         )
         // Reintento de la misma intención: conserva fecha y clave para que el servidor lo trate como replay.
         val previous = pendingDraft

@@ -89,7 +89,7 @@ fun FinancialSummaryScreen(
                 state.isLoading && state.summary == null -> NexumLoading(label = "Cargando tu resumen…")
                 state.errorMessage != null && state.summary == null -> NexumErrorState(message = state.errorMessage, onRetry = onRetry)
                 state.summary == null -> NexumErrorState(message = "Aún no hay un resumen disponible.", onRetry = onRetry)
-                else -> BalanceCard(state)
+                else -> { BalanceCard(state); state.forecast?.let { ForecastCard(it) } }
             }
 
             Spacer(Modifier.height(14.dp))
@@ -340,5 +340,33 @@ private fun FinancialSummaryDarkPreview() {
                 )
             )
         )
+    }
+}
+
+@Composable
+private fun ForecastCard(f: mx.nexum.app.financial.domain.forecast.PeriodForecast) {
+    fun money(v: BigDecimal?) = v?.let(::formatMoney) ?: "—"
+    val pendingCount = f.commitments.count { !it.isPaid && it.rule.type.equals("expense", true) }
+    NexumCard(modifier = Modifier.padding(top = 12.dp)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("DISPONIBLE MENSUAL ESTIMADO · ${f.period}", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.ExtraBold), color = MaterialTheme.colorScheme.primary)
+            Text(money(f.estimatedAvailable), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold), color = if (f.estimatedAvailable != null && f.estimatedAvailable.signum() < 0) NexumCoral else MaterialTheme.colorScheme.onSurface)
+            ForecastLine("Ingreso habitual", money(f.habitualIncome))
+            ForecastLine("Ingresos registrados", money(f.registeredIncome))
+            if (f.extraIncome.signum() != 0) ForecastLine("  · adicionales", money(f.extraIncome))
+            ForecastLine("Gastos fijos pendientes" + if (pendingCount > 0) " ($pendingCount)" else "", "−" + money(f.pendingFixed))
+            ForecastLine("Gastos pagados (fijos)", "−" + money(f.paidFixed))
+            ForecastLine("Otros gastos", "−" + money(f.otherExpenses))
+            ForecastLine("Ahorros", "−" + money(f.savings))
+            Text("Estimación: ingreso habitual + adicionales − compromisos, gastos y ahorros del periodo. El saldo neto confirmado por el servidor está arriba.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+private fun ForecastLine(label: String, value: String) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
+        Text(value, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
     }
 }

@@ -58,7 +58,8 @@ class AnalyticsViewModel(
         when (intent) {
             AnalyticsIntent.LoadAnalytics -> loadAnalytics()
             is AnalyticsIntent.PeriodChanged -> {
-                setState { copy(period = intent.period) }
+                if (intent.period == currentState.period) return
+                setState { copy(period = intent.period, insights = emptyList(), categories = emptyList(), patterns = emptyList(), recommendations = emptyList(), insightsError = null, categoriesError = null, patternsError = null, recommendationsError = null) }
                 loadAnalytics()
             }
         }

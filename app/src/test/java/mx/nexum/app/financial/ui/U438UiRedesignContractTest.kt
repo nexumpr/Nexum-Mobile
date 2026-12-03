@@ -68,7 +68,9 @@ class U438UiRedesignContractTest {
 
         assertFalse(analytics.contains("🔥 Racha de Ahorro"))
         assertTrue(analytics.contains("AnalyticsIntent.PeriodChanged(periods[it])"))
-        assertTrue(analytics.contains("recentPeriods(state.period)"))
+        assertTrue(analytics.contains("recentPeriods()"))
+        assertTrue(analytics.contains("MonthPickerDialog"))
+        assertFalse(analytics.contains("recentPeriods(state.period)"))
         assertTrue(analytics.contains("Distribución de Gastos por Categoría"))
         assertTrue(analytics.contains("Recomendaciones financieras"))
         assertFalse(analytics.contains("E053"))
