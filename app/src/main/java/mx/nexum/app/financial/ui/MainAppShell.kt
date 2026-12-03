@@ -207,7 +207,7 @@ fun MainAppShell(
     val tokenStorage = SharedTokenStorage.instance
     val baseFinancialRepository = remember {
         FinancialRepository.create(
-            NetworkModule.retrofit.create(FinancialApiService::class.java),
+            NetworkModule.financialRetrofit.create(FinancialApiService::class.java),
             tokenStorage
         ) { accountDeletionCleanup.run() }
     }
@@ -368,6 +368,16 @@ fun MainAppShell(
     val budgetsState by budgetsViewModel.uiState.collectAsState()
     val analyticsState by analyticsViewModel.uiState.collectAsState()
     val notificationsState by notificationsViewModel.uiState.collectAsState()
+    // Toque en una notificación push: abre la bandeja interna.
+    LaunchedEffect(Unit) {
+        mx.nexum.app.core.push.PushIntentBus.pendingOpen.collect { pending ->
+            if (pending) {
+                activeOverlay = "notifications"
+                notificationsViewModel.loadNotifications()
+                mx.nexum.app.core.push.PushIntentBus.pendingOpen.value = false
+            }
+        }
+    }
     val remindersState by remindersViewModel.uiState.collectAsState()
     val incomeState by incomeViewModel.uiState.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()

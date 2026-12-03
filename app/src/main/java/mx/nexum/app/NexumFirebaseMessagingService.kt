@@ -18,12 +18,20 @@ import kotlinx.coroutines.launch
 import mx.nexum.app.auth.data.AuthResult
 import mx.nexum.app.auth.data.SharedTokenStorage
 import mx.nexum.app.auth.data.network.NetworkModule
+import mx.nexum.app.core.push.PushIntentBus
 import mx.nexum.app.financial.data.FinancialRepository
 import mx.nexum.app.financial.data.network.FinancialApiService
 
 internal object NexumPushChannel {
     const val ID = "nexum_push_general"
     const val NAME = "Notificaciones de Nexum"
+
+    /** Crea el canal si no existe; si el usuario ya lo configuró, Android conserva sus preferencias. */
+    fun ensure(context: Context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel(ID, NAME, NotificationManager.IMPORTANCE_HIGH))
+    }
 }
 
 class NexumFirebaseMessagingService : FirebaseMessagingService() {
@@ -38,7 +46,7 @@ class NexumFirebaseMessagingService : FirebaseMessagingService() {
 
         serviceScope.launch {
             val repository = FinancialRepository.create(
-                NetworkModule.retrofit.create(FinancialApiService::class.java),
+                NetworkModule.financialRetrofit.create(FinancialApiService::class.java),
                 tokenStorage
             )
             when (val result = repository.registerPushToken(token)) {
@@ -50,9 +58,9 @@ class NexumFirebaseMessagingService : FirebaseMessagingService() {
 
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
-        val body = message.notification?.body ?: return
-        val title = message.notification?.title ?: getString(R.string.app_name)
-        showNotification(title, body)
+        val title = message.notification?.title ?: message.data["title"] ?: getString(R.string.app_name)
+        val body = message.notification?.body ?: message.data["body"] ?: return
+        showNotification(title, body, message.data["eventId"])
     }
 
     override fun onDestroy() {
@@ -60,34 +68,40 @@ class NexumFirebaseMessagingService : FirebaseMessagingService() {
         super.onDestroy()
     }
 
-    private fun showNotification(title: String, body: String) {
+    private fun showNotification(title: String, body: String, eventId: String?) {
         val notificationManager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                NexumPushChannel.ID,
-                NexumPushChannel.NAME,
-                NotificationManager.IMPORTANCE_DEFAULT
-            )
-            notificationManager.createNotificationChannel(channel)
-        }
+        NexumPushChannel.ensure(this)
 
         val openAppIntent = Intent(this, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra(PushIntentBus.EXTRA_OPEN_NOTIFICATIONS, true)
         }
+        // Un id estable por evento evita duplicados si el mismo mensaje llega dos veces.
+        val notificationId = eventId?.hashCode() ?: NOTIFICATION_ID
         val pendingIntent = PendingIntent.getActivity(
             this,
-            0,
+            notificationId,
             openAppIntent,
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        // En pantalla bloqueada solo se muestra un aviso genérico; el detalle queda oculto.
+        val publicVersion = NotificationCompat.Builder(this, NexumPushChannel.ID)
+            .setSmallIcon(R.drawable.ic_stat_nexum)
+            .setContentTitle(getString(R.string.app_name))
+            .setContentText("Tienes una notificación nueva")
+            .build()
         val notification = NotificationCompat.Builder(this, NexumPushChannel.ID)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setSmallIcon(R.drawable.ic_stat_nexum)
             .setContentTitle(title)
             .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
-        notificationManager.notify(NOTIFICATION_ID, notification)
+        notificationManager.notify(notificationId, notification)
     }
 
     private companion object {

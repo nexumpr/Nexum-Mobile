@@ -19,6 +19,8 @@ class MainActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         enableEdgeToEdge()
+        NexumPushChannel.ensure(this)
+        mx.nexum.app.core.push.PushIntentBus.fromIntent(intent)
         val prefs = getSharedPreferences("nexum_theme_prefs", MODE_PRIVATE)
         setContent {
             var isDarkTheme by remember { mutableStateOf(prefs.getBoolean("is_dark_theme", false)) }
@@ -32,5 +34,11 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        mx.nexum.app.core.push.PushIntentBus.fromIntent(intent)
     }
 }

@@ -41,7 +41,7 @@ class AuthFlowViewModel : ViewModel() {
     val repository: AuthRepository = AuthRepositoryImpl(
         mx.nexum.app.auth.data.RetrofitAuthRepositoryApi(),
         SharedTokenStorage.instance
-    )
+    ).also { mx.nexum.app.auth.data.network.NetworkModule.sessionRepository = it }
 }
 
 @Composable

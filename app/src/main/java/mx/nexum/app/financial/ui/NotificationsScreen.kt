@@ -80,7 +80,7 @@ fun NotificationsScreen(
                         color = MaterialTheme.colorScheme.onBackground
                     )
                 }
-                if (state.notifications.isNotEmpty()) {
+                if (state.notifications.isNotEmpty() && (state.unreadCount > 0 || state.notifications.any { !it.isRead })) {
                     TextButton(onClick = { onIntent(NotificationsIntent.MarkAllRead) }) {
                         Text("Marcar leídas", style = MaterialTheme.typography.labelLarge)
                     }
@@ -128,6 +128,14 @@ fun NotificationsScreen(
                             notification = notification,
                             onMarkRead = { onIntent(NotificationsIntent.MarkRead(notification.id)) }
                         )
+                    }
+                    if (state.nextCursor != null) {
+                        item(key = "load-more") {
+                            androidx.compose.runtime.LaunchedEffect(state.nextCursor) { onIntent(NotificationsIntent.LoadMore) }
+                            Box(Modifier.fillMaxWidth().padding(8.dp), contentAlignment = Alignment.Center) {
+                                androidx.compose.material3.CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                            }
+                        }
                     }
                 }
             }

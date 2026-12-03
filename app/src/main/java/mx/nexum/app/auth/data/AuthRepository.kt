@@ -2,6 +2,8 @@ package mx.nexum.app.auth.data
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -144,8 +146,13 @@ class AuthRepositoryImpl(
     private val onLocalCleanup: suspend () -> Unit = {}
 ) : AuthRepository {
 
-    private val refreshMutex = Mutex()
-    private var activeRefresh: CompletableDeferred<AuthResult<RefreshOutcome>>? = null
+    // Coordinación de refresh a nivel de proceso: todas las instancias (AuthFlow, MainAppShell,
+    // AppContainer) comparten un único vuelo de E003 y un único candado de sesión.
+    private companion object {
+        val refreshMutex = Mutex()
+        var activeRefresh: CompletableDeferred<AuthResult<RefreshOutcome>>? = null
+        val sessionLock = Any()
+    }
 
     private val _sessionEffects = MutableSharedFlow<AuthEffect>(
         replay = 0,
@@ -206,9 +213,7 @@ class AuthRepositoryImpl(
             onLocalCleanup()
         } finally {
             tokenStorage.saveDeviceRegistrationId(null)
-            tokenStorage.clear()
-            activeRefresh?.cancel()
-            activeRefresh = null
+            synchronized(sessionLock) { tokenStorage.clear() }
             _sessionEffects.tryEmit(AuthEffect.NavigateToLogin)
         }
     }
@@ -465,12 +470,27 @@ class AuthRepositoryImpl(
             return deferred.await()
         }
 
-        val result = executeRefresh()
-        deferred.complete(result)
-        refreshMutex.withLock {
-            activeRefresh = null
+        try {
+            val result = executeRefresh()
+            deferred.complete(result)
+            return result
+        } catch (cancel: CancellationException) {
+            // Los seguidores no deben quedar colgados ni cancelarse: reciben un error temporal reintentable.
+            deferred.complete(
+                AuthResult.Failure(AuthError(AuthErrorKind.NETWORK, "Renovación interrumpida. Intenta de nuevo.", retryable = true))
+            )
+            throw cancel
+        } catch (error: Throwable) {
+            val failure = AuthResult.Failure(error.toAuthError())
+            deferred.complete(failure)
+            return failure
+        } finally {
+            withContext(NonCancellable) {
+                refreshMutex.withLock {
+                    if (activeRefresh === deferred) activeRefresh = null
+                }
+            }
         }
-        return result
     }
 
     private suspend fun executeRefresh(): AuthResult<RefreshOutcome> {
@@ -493,8 +513,21 @@ class AuthRepositoryImpl(
                 expiresIn = response.expiresIn,
                 sessionId = response.resolvedSessionId ?: currentSession.sessionId
             )
-            tokenStorage.save(updatedSession)
-            AuthResult.Success(RefreshOutcome(updatedSession))
+            // Protección frente a respuestas de una sesión anterior (logout/login durante el vuelo).
+            val stored = synchronized(sessionLock) {
+                val live = tokenStorage.current()
+                if (live != null && live.refreshToken == currentSession.refreshToken) {
+                    tokenStorage.save(updatedSession)
+                    true
+                } else false
+            }
+            if (stored) {
+                AuthResult.Success(RefreshOutcome(updatedSession))
+            } else {
+                AuthResult.Failure(
+                    AuthError(AuthErrorKind.INVALID_CREDENTIALS, "La sesión cambió durante la renovación.", retryable = false)
+                )
+            }
         } catch (error: Throwable) {
             val authError = error.toAuthError()
             // 401 Unauthorized y 409 Conflict (Replay / Revocación de familia):
@@ -507,8 +540,14 @@ class AuthRepositoryImpl(
             }
 
             if (finalError.kind == AuthErrorKind.INVALID_CREDENTIALS) {
-                tokenStorage.clear()
-                _sessionEffects.tryEmit(AuthEffect.NavigateToLogin)
+                val cleared = synchronized(sessionLock) {
+                    val live = tokenStorage.current()
+                    if (live != null && live.refreshToken == currentSession.refreshToken) {
+                        tokenStorage.clear()
+                        true
+                    } else false
+                }
+                if (cleared) _sessionEffects.tryEmit(AuthEffect.NavigateToLogin)
             }
             AuthResult.Failure(finalError)
         }

@@ -82,6 +82,34 @@ class TokenAuthenticatorTest {
     }
 
     @Test
+    fun sinRepositorioDeSesionNoReintentaNiFalla() {
+        val storage = InMemoryTokenStorage()
+        storage.save(dummySession("token_expirado"))
+        val authenticator = TokenAuthenticator(storage) { null }
+        assertNull(authenticator.authenticate(null, create401Response(authHeader = "Bearer token_expirado")))
+    }
+
+    @Test
+    fun elProveedorSeConsultaEnCadaRenovacionYUnTokenYaRenovadoNoLlamaARefresh() {
+        val storage = InMemoryTokenStorage()
+        storage.save(dummySession("token_nuevo"))
+        val refreshCalls = AtomicInteger(0)
+        val repo = object : AuthRepository {
+            override suspend fun register(request: RegisterRequest) = error("no")
+            override suspend fun login(request: LoginRequest) = error("no")
+            override suspend fun refreshSession(): AuthResult<RefreshOutcome> {
+                refreshCalls.incrementAndGet()
+                return AuthResult.Success(RefreshOutcome(dummySession("otro")))
+            }
+        }
+        val authenticator = TokenAuthenticator(storage) { repo }
+        // La petición falló con un token anterior: otra petición ya renovó, se reutiliza el vigente.
+        val retried = authenticator.authenticate(null, create401Response(authHeader = "Bearer token_viejo"))
+        assertEquals("Bearer token_nuevo", retried?.header("Authorization"))
+        assertEquals(0, refreshCalls.get())
+    }
+
+    @Test
     fun siRefreshFallaRetornaNullSinReintentar() {
         val storage = InMemoryTokenStorage()
         storage.save(dummySession("token_expirado"))
