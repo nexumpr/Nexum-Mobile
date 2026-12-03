@@ -115,7 +115,14 @@ class PushRegistrationCoordinator(
      * terminar. Se usa en el cierre de sesión para que no quede un dispositivo registrado a la cuenta saliente.
      */
     suspend fun <T> exclusive(maxWaitMs: Long = 5_000L, block: suspend () -> T): T {
-        val acquired = kotlinx.coroutines.withTimeoutOrNull(maxWaitMs) { mutex.lock(); true } == true
+        // tryLock + sondeo: nunca se cancela una espera que ya podría haber adquirido el candado (sin fuga).
+        var acquired = mutex.tryLock()
+        var waited = 0L
+        while (!acquired && waited < maxWaitMs) {
+            delay(EXCLUSIVE_POLL_MS)
+            waited += EXCLUSIVE_POLL_MS
+            acquired = mutex.tryLock()
+        }
         try {
             return block()
         } finally {
@@ -128,4 +135,8 @@ class PushRegistrationCoordinator(
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        const val EXCLUSIVE_POLL_MS = 25L
+    }
 }

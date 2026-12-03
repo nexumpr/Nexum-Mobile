@@ -48,7 +48,7 @@ object PushSync {
                             PackageManager.PERMISSION_GRANTED
                     },
                     tokenProvider = { PushTokenRegistrar.currentToken() },
-                    register = { token, key -> repository.registerPushToken(token, idempotencyKey = key) },
+                    register = { token, key -> repository.registerPushToken(token, deviceLabel = deviceLabel(), idempotencyKey = key) },
                     revoke = { id ->
                         when (val r = repository.deletePushToken(id)) {
                             is AuthResult.Success -> true
@@ -74,6 +74,9 @@ object PushSync {
                 ).also { coordinator = it }
             }
         }
+
+    /** Etiqueta por modelo: evita que instalaciones de distintos equipos se sobrescriban entre sí (máx. 80). */
+    internal fun deviceLabel(): String = "Android ${Build.MODEL.orEmpty()}".trim().take(80)
 
     /** Dispara una sincronización en segundo plano; seguro de invocar repetidamente. */
     fun request(context: Context, reason: String) {

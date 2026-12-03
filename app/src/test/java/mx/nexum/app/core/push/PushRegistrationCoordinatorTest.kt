@@ -172,4 +172,23 @@ class PushRegistrationCoordinatorTest {
         sync.await()
         assertEquals("dev-1", registeredWhenLogoutRan)
     }
+
+    @Test fun exclusive_timeout_runsBlockWithoutLeakingTheLock() = runTest {
+        val e = Env().apply { account = "u1"; gate = { delay(10_000) } }
+        val slow = async { e.coordinator.sync("slow") }
+        kotlinx.coroutines.yield()
+        var ran = false
+        e.coordinator.exclusive(maxWaitMs = 100) { ran = true }
+        assertEquals(true, ran)
+        slow.await()
+        e.gate = {}
+        e.now += 7L * 60 * 60 * 1000
+        assertEquals(PushSyncOutcome.REGISTERED, e.coordinator.sync("after")) // no quedó bloqueado
+    }
+
+    @Test fun tokenFailureDescription_redactsLongIdentifiersAndEmails() {
+        val text = PushTokenRegistrar.describe(RuntimeException("bad abcdefghijklmnopqrstuvwxyz0123456789 a@b.com"))
+        assertEquals(false, text.contains("abcdefghijklmnopqrstuvwxyz"))
+        assertEquals(false, text.contains("a@b.com"))
+    }
 }
