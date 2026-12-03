@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -102,7 +103,6 @@ import mx.nexum.app.auth.ui.EmailVerificationViewModel
 import mx.nexum.app.auth.ui.SessionsIntent
 import mx.nexum.app.auth.ui.SessionsViewModel
 import mx.nexum.app.core.di.DefaultAppContainer
-import mx.nexum.app.core.push.PushTokenRegistrar
 import mx.nexum.app.financial.data.DemoModeGate
 import mx.nexum.app.financial.data.FinancialRepository
 import mx.nexum.app.financial.data.GatedFinancialRepository
@@ -254,6 +254,7 @@ fun MainAppShell(
             onLocalCleanup = {
                 (context.applicationContext as? DefaultAppContainer)?.cacheManager?.clearAll()
                 streakStore.clear()
+                mx.nexum.app.core.push.PushSync.reset(context)
             }
         )
     }
@@ -335,17 +336,26 @@ fun MainAppShell(
         openManualMovementDialog = true
     }
 
-    fun registerPushToken() {
-        scope.launch {
-            val token = PushTokenRegistrar.currentToken() ?: return@launch
-            notificationsViewModel.onIntent(NotificationsIntent.RegisterPushToken(token))
+    fun registerPushToken(reason: String) {
+        mx.nexum.app.core.push.PushSync.request(context, reason)
+    }
+
+    // Reconcilia el registro push cada vez que la app vuelve a primer plano (idempotente y deduplicado).
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && tokenStorage.current() != null) {
+                registerPushToken("app-start")
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val requestNotificationPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) registerPushToken()
+        if (granted) registerPushToken("permission-granted")
     }
 
     LaunchedEffect(Unit) {
@@ -354,7 +364,7 @@ fun MainAppShell(
         val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (permissionGranted) {
-            registerPushToken()
+            registerPushToken("session-start")
         } else {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
