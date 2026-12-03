@@ -55,6 +55,36 @@ object NetworkModule {
     fun createAuthenticatedOkHttpClient(
         tokenStorage: TokenStorage,
         authRepository: AuthRepository
+    ): OkHttpClient = createAuthenticatedOkHttpClient(tokenStorage) { authRepository }
+
+    /**
+     * Repositorio de sesión único del proceso: todas las renovaciones (E003) pasan por su mutex,
+     * de modo que nunca se consume el mismo refresh token dos veces.
+     */
+    @Volatile
+    var sessionRepository: AuthRepository? = null
+
+    /**
+     * Respaldo para cuando el proceso arranca sin UI (p. ej. FirebaseMessagingService antes que AuthFlow).
+     * La coordinación de refresh es compartida por proceso, así que cualquier instancia es equivalente.
+     */
+    private val fallbackSessionRepository: AuthRepository by lazy {
+        mx.nexum.app.auth.data.AuthRepositoryImpl(
+            api = mx.nexum.app.auth.data.RetrofitAuthRepositoryApi(),
+            tokenStorage = mx.nexum.app.auth.data.SharedTokenStorage.instance
+        )
+    }
+
+    /** Cliente de los endpoints protegidos: Bearer vigente + renovación reactiva ante 401. */
+    val authenticatedOkHttpClient: OkHttpClient by lazy {
+        createAuthenticatedOkHttpClient(mx.nexum.app.auth.data.SharedTokenStorage.instance) { sessionRepository ?: fallbackSessionRepository }
+    }
+
+    val financialRetrofit: Retrofit by lazy { retrofit.newBuilder().client(authenticatedOkHttpClient).build() }
+
+    fun createAuthenticatedOkHttpClient(
+        tokenStorage: TokenStorage,
+        repositoryProvider: () -> AuthRepository?
     ): OkHttpClient = newSecureClientBuilder()
         .addInterceptor { chain ->
             val original = chain.request()
@@ -68,6 +98,6 @@ object NetworkModule {
             }
             chain.proceed(request)
         }
-        .authenticator(TokenAuthenticator(tokenStorage, authRepository))
+        .authenticator(TokenAuthenticator(tokenStorage, repositoryProvider))
         .build()
 }

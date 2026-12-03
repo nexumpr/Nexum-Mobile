@@ -24,6 +24,8 @@ data class NotificationsUiState(
     val preferences: NotificationPreferencesDto? = null,
     val isLoading: Boolean = false,
     val isSyncing: Boolean = false,
+    val nextCursor: String? = null,
+    val isLoadingMore: Boolean = false,
     val errorMessage: String? = null,
     val conflictMessage: String? = null
 ) : UiState
@@ -32,6 +34,7 @@ sealed interface NotificationsIntent : UiIntent {
     data object LoadNotifications : NotificationsIntent
     data class MarkRead(val notificationId: String) : NotificationsIntent
     data object MarkAllRead : NotificationsIntent
+    data object LoadMore : NotificationsIntent
     data class RegisterPushToken(val fcmToken: String) : NotificationsIntent
     data class UpdatePreferences(
         val pushEnabled: Boolean,
@@ -64,6 +67,7 @@ class NotificationsViewModel(
             NotificationsIntent.LoadNotifications -> loadNotifications()
             is NotificationsIntent.MarkRead -> markRead(intent.notificationId)
             NotificationsIntent.MarkAllRead -> markAllRead()
+            NotificationsIntent.LoadMore -> loadMore()
             is NotificationsIntent.RegisterPushToken -> registerPushToken(intent.fcmToken)
             is NotificationsIntent.UpdatePreferences -> updatePreferences(
                 pushEnabled = intent.pushEnabled,
@@ -93,10 +97,30 @@ class NotificationsViewModel(
             setState {
                 copy(
                     isLoading = false,
-                    notifications = items,
+                    notifications = items.distinctBy { it.id },
+                    nextCursor = (notifsRes as? AuthResult.Success)?.data?.nextCursor,
                     unreadCount = unread,
                     preferences = prefs
                 )
+            }
+        }
+    }
+
+    /** Siguiente página por cursor; los ids ya mostrados se descartan (el servidor puede repetirlos entre páginas). */
+    private fun loadMore() {
+        val cursor = currentState.nextCursor ?: return
+        if (currentState.isLoadingMore || currentState.isLoading) return
+        viewModelScope.launch {
+            setState { copy(isLoadingMore = true) }
+            when (val page = financialRepository.getNotifications(cursor = cursor)) {
+                is AuthResult.Success -> setState {
+                    copy(
+                        isLoadingMore = false,
+                        notifications = (notifications + page.data.items).distinctBy { it.id },
+                        nextCursor = page.data.nextCursor?.takeIf { it != cursor }
+                    )
+                }
+                is AuthResult.Failure -> setState { copy(isLoadingMore = false, nextCursor = null) }
             }
         }
     }
@@ -120,12 +144,14 @@ class NotificationsViewModel(
                 is AuthResult.Success -> {
                     emitEffect(NotificationsEffect.ShowToast("Solicitud de lectura aceptada. Sincronizando..."))
                     var completed = false
-                    for (attempt in 0 until 3) {
+                    val backoffMs = longArrayOf(500L, 1_000L, 2_000L, 3_000L, 4_000L)
+                    for (attempt in 0..backoffMs.size) {
                         when (val page = financialRepository.getNotifications(isRead = false)) {
                             is AuthResult.Success -> {
                                 setState {
                                     copy(
-                                        notifications = page.data.items,
+                                        notifications = page.data.items.distinctBy { it.id },
+                                        nextCursor = page.data.nextCursor,
                                         unreadCount = page.data.unreadCount
                                     )
                                 }
@@ -139,11 +165,15 @@ class NotificationsViewModel(
                                 completed = true
                             }
                         }
-                        if (attempt < 2) delay(250L * (attempt + 1))
+                        if (completed) break
+                        if (attempt < backoffMs.size) delay(backoffMs[attempt])
                     }
                     setState { copy(isSyncing = false) }
                     if (currentState.unreadCount == 0) {
                         emitEffect(NotificationsEffect.ShowToast("Todas las notificaciones leídas."))
+                        loadNotifications()
+                    } else {
+                        emitEffect(NotificationsEffect.ShowToast("El servidor sigue procesando la solicitud. Se actualizará al reabrir."))
                     }
                 }
                 is AuthResult.Failure -> {

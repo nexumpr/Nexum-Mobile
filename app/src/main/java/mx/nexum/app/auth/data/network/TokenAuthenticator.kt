@@ -20,8 +20,10 @@ import okhttp3.Route
  */
 class TokenAuthenticator(
     private val tokenStorage: TokenStorage,
-    private val authRepository: AuthRepository
+    private val repositoryProvider: () -> AuthRepository?
 ) : Authenticator {
+
+    constructor(tokenStorage: TokenStorage, authRepository: AuthRepository) : this(tokenStorage, { authRepository })
 
     override fun authenticate(route: Route?, response: Response): Request? {
         // Prohibido reintentar con refresh ante 401 en llamadas de logout
@@ -44,6 +46,7 @@ class TokenAuthenticator(
         val tokenToUse = if (authHeader != null && authHeader != currentBearer) {
             currentSession.accessToken
         } else {
+            val authRepository = repositoryProvider() ?: return null
             val result = runBlocking {
                 authRepository.refreshSession()
             }

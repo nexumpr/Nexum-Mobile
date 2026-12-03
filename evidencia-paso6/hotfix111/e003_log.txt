@@ -1,0 +1,18 @@
+12-03 14:14:33.411 28534 28740 I okhttp.OkHttpClient: --> GET https://d2lpmqy5w6x9es.cloudfront.net/api/v1/privacy/notices/current
+12-03 14:14:33.415 28534 28745 I okhttp.OkHttpClient: --> GET https://d2lpmqy5w6x9es.cloudfront.net/api/v1/catalogs/frequencies
+12-03 14:14:33.801 28534 28740 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/privacy/notices/current (389ms, unknown-length body)
+12-03 14:14:33.816 28534 28745 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/catalogs/frequencies (400ms, 272-byte body)
+12-03 14:29:56.813 28534  2567 I okhttp.OkHttpClient: --> GET https://d2lpmqy5w6x9es.cloudfront.net/api/v1/notifications
+12-03 14:29:57.274 28534  2567 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/notifications (461ms, 29-byte body)
+12-03 14:29:57.279 28534  2567 I okhttp.OkHttpClient: --> GET https://d2lpmqy5w6x9es.cloudfront.net/api/v1/notification-preferences
+12-03 14:29:57.412 28534  2567 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/notification-preferences (133ms, 167-byte body)
+12-03 14:30:08.700 28534  2567 I okhttp.OkHttpClient: --> PUT https://d2lpmqy5w6x9es.cloudfront.net/api/v1/notification-preferences (186-byte body)
+12-03 14:30:08.853 28534  2567 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/notification-preferences (152ms, 199-byte body)
+12-03 14:30:34.078 28534  2567 I okhttp.OkHttpClient: --> GET https://d2lpmqy5w6x9es.cloudfront.net/api/v1/reminders
+12-03 14:30:34.271 28534  2567 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/reminders (192ms, 13-byte body)
+12-03 14:31:32.861 28534  2567 I okhttp.OkHttpClient: --> POST https://d2lpmqy5w6x9es.cloudfront.net/api/v1/reminders (86-byte body)
+12-03 14:31:33.052 28534  3295 I okhttp.OkHttpClient: --> POST https://d2lpmqy5w6x9es.cloudfront.net/api/v1/auth/refresh (62-byte body)
+12-03 14:31:33.555 28534  3295 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/auth/refresh (502ms, 941-byte body)
+12-03 14:31:33.739 28534  2567 I okhttp.OkHttpClient: <-- 201 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/reminders (877ms, 157-byte body)
+12-03 14:31:33.747 28534  2567 I okhttp.OkHttpClient: --> GET https://d2lpmqy5w6x9es.cloudfront.net/api/v1/reminders
+12-03 14:31:33.904 28534  2567 I okhttp.OkHttpClient: <-- 200 https://d2lpmqy5w6x9es.cloudfront.net/api/v1/reminders (157ms, 169-byte body)
