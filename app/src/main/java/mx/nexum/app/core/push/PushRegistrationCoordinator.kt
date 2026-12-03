@@ -8,7 +8,7 @@ import mx.nexum.app.auth.data.AuthResult
 import mx.nexum.app.financial.data.dto.PushDeviceResponse
 
 /** Estado persistido (solo hashes, nunca el token FCM ni el identificador de cuenta en claro). */
-data class PushSyncState(val accountHash: String, val tokenHash: String)
+data class PushSyncState(val accountHash: String, val tokenHash: String, val syncedAtMs: Long = 0L)
 
 interface PushSyncStore {
     fun read(): PushSyncState?
@@ -28,14 +28,17 @@ class PushRegistrationCoordinator(
     private val accountIdProvider: () -> String?,
     private val permissionGranted: () -> Boolean,
     private val tokenProvider: suspend () -> String?,
-    private val register: suspend (String) -> AuthResult<PushDeviceResponse>,
+    private val register: suspend (token: String, idempotencyKey: String) -> AuthResult<PushDeviceResponse>,
     private val revoke: suspend (String) -> Boolean,
     private val registrationIdProvider: () -> String?,
     private val onRegistered: (String) -> Unit,
     private val store: PushSyncStore,
     private val diagnostics: (String) -> Unit = {},
     private val retryDelaysMs: List<Long> = listOf(0L, 2_000L, 8_000L),
-    private val pause: suspend (Long) -> Unit = { delay(it) }
+    private val pause: suspend (Long) -> Unit = { delay(it) },
+    private val clock: () -> Long = { System.currentTimeMillis() },
+    private val revalidateAfterMs: Long = 6L * 60 * 60 * 1000,
+    private val newIdempotencyKey: () -> String = { "android-fcm-" + java.util.UUID.randomUUID() }
 ) {
     private val mutex = Mutex()
 
@@ -63,7 +66,12 @@ class PushRegistrationCoordinator(
         val tokenHash = sha256(token)
         val previous = store.read()
         val currentRegistrationId = registrationIdProvider()
-        if (previous == PushSyncState(accountHash, tokenHash) && !currentRegistrationId.isNullOrBlank()) {
+        // El backend puede invalidar el registro (E060 o FCM UNREGISTERED) sin que cambien los hashes locales:
+        // se revalida periódicamente; E059 reutiliza el dispositivo activo o crea uno nuevo si fue revocado.
+        val fresh = previous != null && clock() - previous.syncedAtMs in 0 until revalidateAfterMs
+        if (previous?.accountHash == accountHash && previous.tokenHash == tokenHash && fresh &&
+            !currentRegistrationId.isNullOrBlank()
+        ) {
             return PushSyncOutcome.ALREADY_SYNCED
         }
         // Registro previo del mismo usuario con otro token (rotación): se revoca tras registrar el nuevo.
@@ -71,15 +79,20 @@ class PushRegistrationCoordinator(
             !it.isNullOrBlank() && previous?.accountHash == accountHash && previous.tokenHash != tokenHash
         }
 
+        // Misma operación lógica = misma clave de idempotencia en todos los reintentos (sin duplicados).
+        val idempotencyKey = newIdempotencyKey()
         var last: AuthResult.Failure? = null
         for (waitMs in retryDelaysMs) {
             if (waitMs > 0) pause(waitMs)
             if (accountIdProvider() != accountId) return PushSyncOutcome.NO_SESSION
-            when (val result = register(token)) {
+            when (val result = register(token, idempotencyKey)) {
                 is AuthResult.Success -> {
-                    if (accountIdProvider() != accountId) return PushSyncOutcome.NO_SESSION
+                    if (accountIdProvider() != accountId) {
+                        diagnostics("push-sync orphan-registration account-changed")
+                        return PushSyncOutcome.NO_SESSION
+                    }
                     onRegistered(result.data.id)
-                    store.write(PushSyncState(accountHash, tokenHash))
+                    store.write(PushSyncState(accountHash, tokenHash, clock()))
                     if (staleRegistrationId != null && staleRegistrationId != result.data.id) {
                         runCatching { revoke(staleRegistrationId) }
                     }
@@ -95,6 +108,19 @@ class PushRegistrationCoordinator(
             }
         }
         return if (last != null) PushSyncOutcome.FAILED else PushSyncOutcome.NO_TOKEN
+    }
+
+    /**
+     * Ejecuta [block] con las sincronizaciones en pausa: espera un registro en vuelo y bloquea nuevos hasta
+     * terminar. Se usa en el cierre de sesión para que no quede un dispositivo registrado a la cuenta saliente.
+     */
+    suspend fun <T> exclusive(maxWaitMs: Long = 5_000L, block: suspend () -> T): T {
+        val acquired = kotlinx.coroutines.withTimeoutOrNull(maxWaitMs) { mutex.lock(); true } == true
+        try {
+            return block()
+        } finally {
+            if (acquired) mutex.unlock()
+        }
     }
 
     /** Limpia el estado local (cierre de sesión / cambio de cuenta). */

@@ -255,7 +255,8 @@ fun MainAppShell(
                 (context.applicationContext as? DefaultAppContainer)?.cacheManager?.clearAll()
                 streakStore.clear()
                 mx.nexum.app.core.push.PushSync.reset(context)
-            }
+            },
+            pausePushSync = { block -> mx.nexum.app.core.push.PushSync.exclusive(context, block) }
         )
     }
 

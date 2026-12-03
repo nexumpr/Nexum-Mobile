@@ -24,12 +24,16 @@ class PushRegistrationCoordinatorTest {
         val revoked = mutableListOf<String>()
         var failures = mutableListOf<AuthResult<PushDeviceResponse>>()
         var gate: suspend () -> Unit = {}
+        var now = 1_000L
+        val keys = mutableListOf<String>()
+        var keyCounter = 0
 
         val coordinator = PushRegistrationCoordinator(
             accountIdProvider = { account },
             permissionGranted = { permission },
             tokenProvider = { token },
-            register = {
+            register = { _, key ->
+                keys += key
                 registerCalls++
                 gate()
                 if (failures.isNotEmpty()) failures.removeAt(0)
@@ -43,7 +47,9 @@ class PushRegistrationCoordinatorTest {
                 override fun write(state: PushSyncState?) { stored = state }
             },
             retryDelaysMs = listOf(0L, 1L, 1L),
-            pause = {}
+            pause = {},
+            clock = { now },
+            newIdempotencyKey = { "key-${++keyCounter}" }
         )
     }
 
@@ -137,5 +143,33 @@ class PushRegistrationCoordinatorTest {
         e.permission = true; e.token = null
         assertEquals(PushSyncOutcome.NO_TOKEN, e.coordinator.sync("a"))
         assertEquals(0, e.registerCalls)
+    }
+
+    @Test fun retries_reuseSameIdempotencyKey_andNewOperationUsesNewKey() = runTest {
+        val e = Env().apply { account = "u1"; failures = mutableListOf(fail(503), fail(null)) }
+        e.coordinator.sync("a")
+        assertEquals(listOf("key-1", "key-1", "key-1"), e.keys)
+        e.token = "tok-2"
+        e.coordinator.sync("rotation")
+        assertEquals("key-2", e.keys.last())
+    }
+
+    @Test fun backendInvalidatedRegistration_isRecoveredAfterRevalidationWindow() = runTest {
+        val e = Env().apply { account = "u1" }
+        e.coordinator.sync("a")
+        assertEquals(PushSyncOutcome.ALREADY_SYNCED, e.coordinator.sync("b"))
+        e.now += 7L * 60 * 60 * 1000 // hashes iguales, ventana vencida
+        assertEquals(PushSyncOutcome.REGISTERED, e.coordinator.sync("c"))
+        assertEquals(2, e.registerCalls)
+    }
+
+    @Test fun exclusive_waitsForInFlightRegistration() = runTest {
+        val e = Env().apply { account = "u1"; gate = { delay(50) } }
+        val sync = async { e.coordinator.sync("a") }
+        kotlinx.coroutines.yield()
+        var registeredWhenLogoutRan: String? = "unset"
+        e.coordinator.exclusive { registeredWhenLogoutRan = e.registrationId }
+        sync.await()
+        assertEquals("dev-1", registeredWhenLogoutRan)
     }
 }

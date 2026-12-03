@@ -48,7 +48,7 @@ object PushSync {
                             PackageManager.PERMISSION_GRANTED
                     },
                     tokenProvider = { PushTokenRegistrar.currentToken() },
-                    register = { repository.registerPushToken(it) },
+                    register = { token, key -> repository.registerPushToken(token, idempotencyKey = key) },
                     revoke = { id ->
                         when (val r = repository.deletePushToken(id)) {
                             is AuthResult.Success -> true
@@ -61,12 +61,12 @@ object PushSync {
                         override fun read(): PushSyncState? {
                             val a = prefs.getString("account", null) ?: return null
                             val t = prefs.getString("token", null) ?: return null
-                            return PushSyncState(a, t)
+                            return PushSyncState(a, t, prefs.getLong("at", 0L))
                         }
 
                         override fun write(state: PushSyncState?) {
                             prefs.edit().apply {
-                                if (state == null) clear() else putString("account", state.accountHash).putString("token", state.tokenHash)
+                                if (state == null) clear() else putString("account", state.accountHash).putString("token", state.tokenHash).putLong("at", state.syncedAtMs)
                             }.apply()
                         }
                     },
@@ -84,12 +84,15 @@ object PushSync {
 
     fun reset(context: Context) = get(context).reset()
 
+    /** Pausa los registros mientras se ejecuta [block] (cierre de sesión). */
+    suspend fun <T> exclusive(context: Context, block: suspend () -> T): T = get(context).exclusive(block = block)
+
     private fun registerNetworkRecovery(app: Context) {
         if (networkCallbackRegistered) return
         synchronized(this) {
             if (networkCallbackRegistered) return
             val cm = app.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager ?: return
-            runCatching {
+            try {
                 cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                     override fun onAvailable(network: Network) {
                         val c = coordinator ?: return
@@ -97,6 +100,10 @@ object PushSync {
                     }
                 })
                 networkCallbackRegistered = true
+            } catch (e: SecurityException) {
+                Log.w(TAG, "push-sync network-callback unavailable: permission")
+            } catch (e: RuntimeException) {
+                Log.w(TAG, "push-sync network-callback unavailable")
             }
         }
     }
