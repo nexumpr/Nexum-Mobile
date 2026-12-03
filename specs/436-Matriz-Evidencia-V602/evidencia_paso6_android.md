@@ -72,3 +72,4 @@ Sesión no persistía (refresh 401 + sin restauración); cierre en Aviso de Priv
 - Ingreso real de 1,200.00: Home actualizó ingresos (7,500 → 8,700) y saldo neto; lista con signo + y color correcto.
 - Voz E075: transcripción real 'tacos $50' → 50.00 MXN detectado; categoría y confirmación manuales; gasto guardado.
 - Push de recordatorio: recibido en barra y bandeja (E059–E063).
+- E014 eliminar cuenta: la app aceptó la solicitud (frase fija DELETE_MY_ACCOUNT + contraseña escrita por la persona) y volvió al Login. Confirmación definitiva en base de datos: pendiente de la persona. Observación: el Login queda con correo y contraseña precargados tras restablecer/eliminar.
