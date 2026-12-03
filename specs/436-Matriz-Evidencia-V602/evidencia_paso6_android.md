@@ -66,3 +66,9 @@ Sesión no persistía (refresh 401 + sin restauración); cierre en Aviso de Priv
 - Modo oscuro: Home, Metas y Movimientos legibles (contraste OK).
 - Observaciones backend: `nextDueDate` del recurrente no avanza tras registrar el pago; Home Ahorro (1,000) vs Metas ahorrado (1,500) por periodo/reversas sin confirmar.
 - NO EJECUTADO: pérdida de conexión (modo avión es ajuste general del equipo), E005–E007, E014, E016–E019, E054/E055 (sin historial suficiente), E060 y modo demo (cierre final).
+
+## Cierre de cuenta de prueba
+- E005 solicitar recuperación, E006 restablecer con código del correo y E007 cambiar contraseña desde Ajustes: PASS_PRODUCTIVO_DESDE_ANDROID (contraseñas y código escritos por la persona; no se registran).
+- Ingreso real de 1,200.00: Home actualizó ingresos (7,500 → 8,700) y saldo neto; lista con signo + y color correcto.
+- Voz E075: transcripción real 'tacos $50' → 50.00 MXN detectado; categoría y confirmación manuales; gasto guardado.
+- Push de recordatorio: recibido en barra y bandeja (E059–E063).
