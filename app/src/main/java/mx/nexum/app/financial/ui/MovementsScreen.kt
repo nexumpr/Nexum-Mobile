@@ -276,10 +276,10 @@ fun MovementsScreen(
                 title = { Text(if (editing) "Editar movimiento" else "Detalle del movimiento", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        Text("Tipo: ${detail.type} · Monto: ${detail.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: detail.amount} ${detail.currency}", style = MaterialTheme.typography.bodyMedium)
+                        Text("Tipo: ${when (detail.type.lowercase()) { "expense" -> "Gasto"; "income" -> "Ingreso"; "saving" -> "Ahorro"; else -> detail.type }} · Monto: ${detail.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: detail.amount} ${detail.currency}", style = MaterialTheme.typography.bodyMedium)
                         if (!editing) {
                             Text(detail.description, style = MaterialTheme.typography.titleSmall)
-                            Text("${CategoryLabelFormatter.format(detail.categoryId)} • ${detail.occurredAt}", style = MaterialTheme.typography.bodySmall)
+                            Text("${CategoryLabelFormatter.format(detail.categoryId)} • ${detail.occurredAt.take(10)}", style = MaterialTheme.typography.bodySmall)
                             if (detail.recurringPaymentId != null) Text("Generado por un pago recurrente.", style = MaterialTheme.typography.bodySmall)
                             if (detail.contributionId != null) Text("Generado por una aportación a metas.", style = MaterialTheme.typography.bodySmall)
                         } else {
