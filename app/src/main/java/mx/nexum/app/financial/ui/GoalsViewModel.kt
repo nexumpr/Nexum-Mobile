@@ -373,14 +373,13 @@ class GoalsViewModel internal constructor(
 
     /** detalle vigente de la meta; desde aquí se abre el historial filtrado por esa meta. */
     private fun openGoalDetail(goalId: String) {
-        android.util.Log.w("NxGoal", "open detail loader=" + (ports.loadGoalDetail != null) + " loading=" + currentState.goalDetailLoading)
         val loader = ports.loadGoalDetail ?: return
         if (currentState.goalDetailLoading) return
         viewModelScope.launch {
             setState { copy(goalDetailLoading = true, goalDetailError = null, detailGoal = goals.firstOrNull { it.id == goalId }) }
             when (val result = loader(goalId)) {
                 is AuthResult.Success -> setState { copy(goalDetailLoading = false, detailGoal = result.data) }
-                is AuthResult.Failure -> { android.util.Log.w("NxGoal", "detail fail " + result.error.kind + " " + result.error.statusCode); setState { copy(goalDetailLoading = false, goalDetailError = result.error.message) } }
+                is AuthResult.Failure -> { setState { copy(goalDetailLoading = false, goalDetailError = result.error.message) } }
             }
         }
     }

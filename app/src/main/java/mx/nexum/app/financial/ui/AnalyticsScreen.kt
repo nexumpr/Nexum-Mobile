@@ -236,7 +236,7 @@ private fun CategoryBarChartCard(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "$${cat.amount}",
+                            text = moneyOrRaw(cat.amount),
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -350,7 +350,7 @@ private fun ExpandedBarChartDialog(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "$${cat.amount}",
+                                text = moneyOrRaw(cat.amount),
                                 style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1
@@ -437,7 +437,7 @@ private fun CategoryAnalyticCard(category: CategoryAnalyticDto) {
                 Spacer(modifier = Modifier.width(12.dp))
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = "${category.percentage}% ($${category.amount})",
+                        text = "${category.percentage}% (${moneyOrRaw(category.amount)})",
                         style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -601,3 +601,5 @@ private fun PatternsBlock(state: AnalyticsUiState, onRetry: () -> Unit) {
         }
     }
 }
+
+private fun moneyOrRaw(raw: String): String = raw.toBigDecimalOrNull()?.let { mx.nexum.app.core.ui.formatMoney(it) } ?: raw
