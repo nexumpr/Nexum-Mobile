@@ -60,6 +60,7 @@ import compose.icons.tablericons.Check
 import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Repeat
 import compose.icons.tablericons.Trash
+import mx.nexum.app.core.ui.NexumCloseOnSuccess
 import mx.nexum.app.core.ui.NexumEmptyState
 import mx.nexum.app.core.ui.NexumErrorState
 import mx.nexum.app.core.ui.NexumIconBadge
@@ -144,17 +145,19 @@ fun RecurringPaymentsScreen(
         }
 
         recordingPayment?.let { target ->
+            NexumCloseOnSuccess(state.successCount) { recordingPayment = null }
             AlertDialog(
-                onDismissRequest = { recordingPayment = null },
+                onDismissRequest = { if (!state.isSubmitting) recordingPayment = null },
                 title = { Text("Registrar pago", fontWeight = FontWeight.Bold) },
-                text = { Text("¿Registrar el pago de «${target.name}» por ${formatMoney(target.amount.toDoubleOrNull() ?: 0.0)}? Se creará un movimiento de gasto.") },
+                text = { Column { Text("¿Registrar el pago de «${target.name}» por ${formatMoney(target.amount.toDoubleOrNull() ?: 0.0)}? Se creará un movimiento y se actualizará el próximo vencimiento.")
+                    state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) } } },
                 confirmButton = {
-                    Button(onClick = {
-                        onIntent(RecurringPaymentsIntent.RecordPayment(target.id, target.amount))
-                        recordingPayment = null
-                    }) { Text("Registrar") }
+                    Button(
+                        enabled = !state.isSubmitting,
+                        onClick = { onIntent(RecurringPaymentsIntent.RecordPayment(target.id, target.amount)) }
+                    ) { Text(if (state.isSubmitting) "Registrando…" else "Registrar") }
                 },
-                dismissButton = { TextButton(onClick = { recordingPayment = null }) { Text("Cancelar") } }
+                dismissButton = { TextButton(enabled = !state.isSubmitting, onClick = { recordingPayment = null }) { Text("Cancelar") } }
             )
         }
 
@@ -173,8 +176,15 @@ fun RecurringPaymentsScreen(
 
         // Create Dialog
         if (showAddDialog) {
+            NexumCloseOnSuccess(state.successCount) {
+                showAddDialog = false
+                conceptInput = ""
+                amountInput = ""
+                startDate = LocalDate.now()
+                nextDueDate = startDate
+            }
             AlertDialog(
-                onDismissRequest = { showAddDialog = false },
+                onDismissRequest = { if (!state.isSubmitting) showAddDialog = false },
                 title = { Text("Nuevo Pago Recurrente", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
@@ -203,33 +213,28 @@ fun RecurringPaymentsScreen(
                             date = nextDueDate,
                             onClick = { datePickerTarget = RecurringDateField.NEXT_DUE }
                         )
+                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
+                        enabled = !state.isSubmitting && conceptInput.isNotBlank() && amountInput.isNotBlank(),
                         onClick = {
-                            if (conceptInput.isNotBlank() && amountInput.isNotBlank() && !nextDueDate.isBefore(startDate)) {
-                                onIntent(
-                                    RecurringPaymentsIntent.CreatePayment(
-                                        name = conceptInput.trim(),
-                                        amount = amountInput.trim(),
-                                        startDate = formatRecurringDate(startDate),
-                                        nextDueDate = formatRecurringDate(nextDueDate)
-                                    )
+                            onIntent(
+                                RecurringPaymentsIntent.CreatePayment(
+                                    name = conceptInput.trim(),
+                                    amount = amountInput.trim(),
+                                    startDate = formatRecurringDate(startDate),
+                                    nextDueDate = formatRecurringDate(nextDueDate)
                                 )
-                            }
-                            showAddDialog = false
-                            conceptInput = ""
-                            amountInput = ""
-                            startDate = LocalDate.now()
-                            nextDueDate = startDate
+                            )
                         }
                     ) {
-                        Text("Crear en Servidor")
+                        Text(if (state.isSubmitting) "Guardando…" else "Crear pago")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showAddDialog = false }) {
+                    TextButton(enabled = !state.isSubmitting, onClick = { showAddDialog = false }) {
                         Text("Cancelar")
                     }
                 }
@@ -259,11 +264,12 @@ fun RecurringPaymentsScreen(
             var editAmount by remember { mutableStateOf(paymentToEdit.amount) }
             var editDueDate by remember { mutableStateOf(paymentToEdit.nextDueDate) }
 
+            NexumCloseOnSuccess(state.successCount) { editingPayment = null }
             AlertDialog(
-                onDismissRequest = { editingPayment = null },
+                onDismissRequest = { if (!state.isSubmitting) editingPayment = null },
                 title = { Text("Editar Pago Recurrente", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                         OutlinedTextField(
                             value = editName,
                             onValueChange = { editName = it },
@@ -282,34 +288,33 @@ fun RecurringPaymentsScreen(
                         OutlinedTextField(
                             value = editDueDate,
                             onValueChange = { editDueDate = it },
-                            label = { Text("Próximo Vencimiento (YYYY-MM-DD)") },
+                            label = { Text("Próximo vencimiento (AAAA-MM-DD)") },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
+                        enabled = !state.isSubmitting && editName.isNotBlank() && editAmount.isNotBlank(),
                         onClick = {
-                            if (editName.isNotBlank() && editAmount.isNotBlank()) {
-                                onIntent(
-                                    RecurringPaymentsIntent.EditPayment(
-                                        paymentId = paymentToEdit.id,
-                                        name = editName.trim(),
-                                        amount = editAmount.trim(),
-                                        nextDueDate = editDueDate.trim(),
-                                        version = paymentToEdit.version
-                                    )
+                            onIntent(
+                                RecurringPaymentsIntent.EditPayment(
+                                    paymentId = paymentToEdit.id,
+                                    name = editName.trim(),
+                                    amount = editAmount.trim(),
+                                    nextDueDate = editDueDate.trim(),
+                                    version = paymentToEdit.version
                                 )
-                            }
-                            editingPayment = null
+                            )
                         }
                     ) {
-                        Text("Guardar Cambios")
+                        Text(if (state.isSubmitting) "Guardando…" else "Guardar Cambios")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingPayment = null }) {
+                    TextButton(enabled = !state.isSubmitting, onClick = { editingPayment = null }) {
                         Text("Cancelar")
                     }
                 }
@@ -318,23 +323,22 @@ fun RecurringPaymentsScreen(
 
         // Delete Confirmation Dialog
         deletingPaymentId?.let { targetId ->
+            NexumCloseOnSuccess(state.successCount) { deletingPaymentId = null }
             AlertDialog(
-                onDismissRequest = { deletingPaymentId = null },
+                onDismissRequest = { if (!state.isSubmitting) deletingPaymentId = null },
                 title = { Text("Desactivar Pago Programado", fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.error) },
                 text = { Text("¿Estás seguro que deseas desactivar esta regla de pago recurrente? Conservará tu historial de pagos pasados.") },
                 confirmButton = {
                     Button(
-                        onClick = {
-                            onIntent(RecurringPaymentsIntent.DeletePayment(targetId))
-                            deletingPaymentId = null
-                        },
+                        enabled = !state.isSubmitting,
+                        onClick = { onIntent(RecurringPaymentsIntent.DeletePayment(targetId)) },
                         colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error)
                     ) {
                         Text("Desactivar", color = MaterialTheme.colorScheme.onError)
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { deletingPaymentId = null }) {
+                    TextButton(enabled = !state.isSubmitting, onClick = { deletingPaymentId = null }) {
                         Text("Cancelar")
                     }
                 }

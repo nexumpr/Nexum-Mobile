@@ -85,6 +85,8 @@ import java.net.SocketTimeoutException
 import java.util.Locale
 import java.util.UUID
 
+data class MovementsPage(val items: List<MovementOleada2Dto>, val nextCursor: String?)
+
 interface FinancialRepository {
     suspend fun getCategories(locale: String? = null): AuthResult<List<CategoryDto>>
     suspend fun getFrequencies(context: String? = null): AuthResult<List<FrequencyDto>>
@@ -92,6 +94,9 @@ interface FinancialRepository {
     suspend fun getIncome(): AuthResult<IncomeDto>
     suspend fun updateIncome(amount: Double, frequency: String): AuthResult<IncomeDto>
     suspend fun getFinancialSummary(): AuthResult<FinancialSummaryResponse>
+    /** E025 con importe decimal exacto (sin pasar por Double). */
+    suspend fun updateIncomeExact(amount: String, frequency: String): AuthResult<IncomeDto> =
+        updateIncome(amount.toDoubleOrNull() ?: 0.0, frequency)
     suspend fun getMovements(page: Int? = null, limit: Int? = null): AuthResult<List<MovementDto>>
     suspend fun createMovement(request: CreateMovementRequest): AuthResult<MovementDto>
     suspend fun getMovementDetail(movementId: String): AuthResult<MovementDto>
@@ -133,6 +138,13 @@ interface FinancialRepository {
 
     suspend fun getMovementsForStreak(pageSize: Int = 100, maxPages: Int = 12): AuthResult<List<MovementOleada2Dto>> =
         getMovementsOleada2(limit = pageSize)
+
+    /** Página de movimientos con cursor real del backend (E027). */
+    suspend fun getMovementsPage(limit: Int? = null, cursor: String? = null, type: String? = null): AuthResult<MovementsPage> =
+        when (val result = getMovementsOleada2(limit = limit, cursor = cursor, type = type)) {
+            is AuthResult.Success -> AuthResult.Success(MovementsPage(result.data, null))
+            is AuthResult.Failure -> AuthResult.Failure(result.error)
+        }
 
     suspend fun createMovementOleada2(request: CreateMovementOleada2Request, idempotencyKey: String? = null): AuthResult<MovementOleada2Dto>
     suspend fun deleteMovementOleada2(movementId: String): AuthResult<Unit>
@@ -317,6 +329,20 @@ class FinancialRepositoryImpl(
             responseResult(api.getIncome(authHeader()), "Error al consultar el ingreso.")
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun updateIncomeExact(amount: String, frequency: String): AuthResult<IncomeDto> =
+        withConflictReload(
+            reload = { getIncome() }
+        ) {
+            try {
+                val ifMatch = api.getIncome(authHeader()).etag { it.version }
+                    ?: return@withConflictReload missingETag()
+                val request = UpdateIncomeRequest(amount = amount, frequency = frequency)
+                responseResult(api.updateIncome(authHeader(), ifMatch, request), "Error al actualizar el ingreso.")
+            } catch (error: Throwable) {
+                AuthResult.Failure(error.toFinancialError())
+            }
         }
 
     override suspend fun updateIncome(amount: Double, frequency: String): AuthResult<IncomeDto> =
@@ -698,6 +724,15 @@ class FinancialRepositoryImpl(
             val token = tokenStorage.current()?.accessToken ?: ""
             val response = api.getMovementsOleada2("Bearer $token", limit, cursor, type, from, to)
             AuthResult.Success(response.items)
+        } catch (error: Throwable) {
+            AuthResult.Failure(error.toFinancialError())
+        }
+
+    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?): AuthResult<MovementsPage> =
+        try {
+            val token = tokenStorage.current()?.accessToken ?: ""
+            val response = api.getMovementsOleada2("Bearer $token", limit, cursor, type, null, null)
+            AuthResult.Success(MovementsPage(response.items, response.nextCursor))
         } catch (error: Throwable) {
             AuthResult.Failure(error.toFinancialError())
         }

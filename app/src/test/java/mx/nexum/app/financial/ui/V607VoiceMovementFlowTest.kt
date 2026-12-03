@@ -369,7 +369,7 @@ class V607VoiceMovementFlowTest {
         testDispatcher.scheduler.advanceUntilIdle()
 
         viewModel.onIntent(
-            MovementsListIntent.CreateMovement("Café", "10.5", "cat-1", "expense")
+            MovementsListIntent.CreateMovement("Café", "10.567", "cat-1", "expense")
         )
         testDispatcher.scheduler.advanceUntilIdle()
         assertTrue(createCalls.isEmpty())

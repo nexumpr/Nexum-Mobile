@@ -184,3 +184,15 @@ fun NexumNotice(
         }
     }
 }
+
+/**
+ * Cierra un formulario o diálogo únicamente cuando el ViewModel confirma un éxito real
+ * (el contador `successCount` aumenta después de iniciarse el diálogo).
+ */
+@androidx.compose.runtime.Composable
+fun NexumCloseOnSuccess(successCount: Int, onSuccess: () -> Unit) {
+    val initial = androidx.compose.runtime.remember { successCount }
+    androidx.compose.runtime.LaunchedEffect(successCount) {
+        if (successCount != initial) onSuccess()
+    }
+}

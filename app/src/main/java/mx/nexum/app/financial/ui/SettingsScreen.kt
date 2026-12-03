@@ -45,6 +45,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Cash
+import compose.icons.tablericons.Refresh
+import compose.icons.tablericons.Key
 import compose.icons.tablericons.Bell
 import compose.icons.tablericons.ChevronRight
 import compose.icons.tablericons.DeviceMobile
@@ -73,9 +76,6 @@ fun SettingsScreen(
     modifier: Modifier = Modifier
 ) {
     val uriHandler = LocalUriHandler.current
-    var passwordsVisible by remember { mutableStateOf(false) }
-    val passwordTransformation: VisualTransformation =
-        if (passwordsVisible) VisualTransformation.None else PasswordVisualTransformation()
 
     Box(
         modifier = modifier
@@ -178,6 +178,11 @@ fun SettingsScreen(
             NexumCard(contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 4.dp, horizontal = 8.dp)) {
                 Column(modifier = Modifier.fillMaxWidth()) {
                     SettingsRow(
+                        icon = TablerIcons.Cash,
+                        title = "Ingreso mensual",
+                        onClick = { onIntent(SettingsIntent.OpenIncome) }
+                    )
+                    SettingsRow(
                         icon = TablerIcons.DeviceMobile,
                         title = "Dispositivos y Sesiones Activas",
                         onClick = { onIntent(SettingsIntent.NavigateToActiveSessions) }
@@ -191,54 +196,13 @@ fun SettingsScreen(
             }
 
             Spacer(modifier = Modifier.height(20.dp))
-            NexumSectionTitle("Cambiar contraseña")
+            NexumSectionTitle("Contraseña")
             NexumCard {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    OutlinedTextField(
-                        value = state.currentPassword,
-                        onValueChange = { onIntent(SettingsIntent.CurrentPasswordChanged(it)) },
-                        label = { Text("Contraseña actual") },
-                        singleLine = true,
-                        visualTransformation = passwordTransformation,
-                        trailingIcon = {
-                            NexumPasswordToggle(visible = passwordsVisible, onToggle = { passwordsVisible = !passwordsVisible })
-                        },
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = state.newPassword,
-                        onValueChange = { onIntent(SettingsIntent.NewPasswordChanged(it)) },
-                        label = { Text("Nueva contraseña (mín. 8 caracteres)") },
-                        singleLine = true,
-                        visualTransformation = passwordTransformation,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedTextField(
-                        value = state.confirmPassword,
-                        onValueChange = { onIntent(SettingsIntent.ConfirmPasswordChanged(it)) },
-                        label = { Text("Confirmar nueva contraseña") },
-                        singleLine = true,
-                        visualTransformation = passwordTransformation,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    state.errorMessage?.let { error ->
-                        NexumNotice(text = error, color = MaterialTheme.colorScheme.error)
-                    }
-                    state.successMessage?.let { success ->
-                        NexumNotice(text = success, color = MaterialTheme.colorScheme.tertiary)
-                    }
-                    NexumPrimaryButton(
-                        text = "Actualizar Contraseña",
-                        onClick = { onIntent(SettingsIntent.SubmitChangePassword) },
-                        loading = state.isLoading
-                    )
-                }
+                SettingsRow(
+                    icon = TablerIcons.Key,
+                    title = "Cambiar contraseña",
+                    onClick = { onIntent(SettingsIntent.OpenChangePassword) }
+                )
             }
 
             Spacer(modifier = Modifier.height(20.dp))

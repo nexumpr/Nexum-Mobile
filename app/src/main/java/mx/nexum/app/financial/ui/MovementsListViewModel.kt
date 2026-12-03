@@ -21,6 +21,10 @@ data class MovementsListUiState(
     val categories: List<CategoryDto> = emptyList(),
     val isLoading: Boolean = false,
     val isSaving: Boolean = false,
+    val isLoadingMore: Boolean = false,
+    val nextCursor: String? = null,
+    val typeFilter: String? = null,
+    val successCount: Int = 0,
     val errorMessage: String? = null
 ) : UiState
 
@@ -34,6 +38,8 @@ sealed interface MovementsListIntent : UiIntent {
     ) : MovementsListIntent
 
     data object RetryCreateMovement : MovementsListIntent
+    data object LoadMore : MovementsListIntent
+    data class FilterChanged(val type: String?) : MovementsListIntent
     data class DeleteMovement(val movementId: String) : MovementsListIntent
 }
 
@@ -50,7 +56,8 @@ internal data class MovementsListPorts(
     val refreshSummary: suspend () -> AuthResult<FinancialSummaryOleada3Dto>,
     val refreshInsights: suspend () -> AuthResult<PageOfInsightResponse>,
     val refreshDashboard: suspend () -> AuthResult<DashboardResponse>,
-    val newIdempotencyKey: () -> String = { "android-mov-" + UUID.randomUUID().toString() }
+    val newIdempotencyKey: () -> String = { "android-mov-" + UUID.randomUUID().toString() },
+    val loadMovementsPage: (suspend (type: String?, cursor: String?) -> AuthResult<mx.nexum.app.financial.data.MovementsPage>)? = null
 ) {
     companion object {
         fun from(repository: FinancialRepository): MovementsListPorts = MovementsListPorts(
@@ -61,7 +68,8 @@ internal data class MovementsListPorts(
             refreshSummary = { repository.getFinancialSummaryOleada3(null) },
             refreshInsights = { repository.getInsights(null) },
             refreshDashboard = { repository.getDashboard(null) },
-            newIdempotencyKey = { "android-mov-" + UUID.randomUUID().toString() }
+            newIdempotencyKey = { "android-mov-" + UUID.randomUUID().toString() },
+            loadMovementsPage = { type, cursor -> repository.getMovementsPage(limit = 50, cursor = cursor, type = type) }
         )
     }
 }
@@ -86,6 +94,11 @@ class MovementsListViewModel internal constructor(
             is MovementsListIntent.CreateMovement -> createMovement(intent)
             MovementsListIntent.RetryCreateMovement -> pendingDraft?.let { createMovement(it) }
             is MovementsListIntent.DeleteMovement -> deleteMovement(intent.movementId)
+            MovementsListIntent.LoadMore -> loadMore()
+            is MovementsListIntent.FilterChanged -> {
+                setState { copy(typeFilter = intent.type, movements = emptyList(), nextCursor = null) }
+                loadMovements()
+            }
         }
     }
 
@@ -101,8 +114,17 @@ class MovementsListViewModel internal constructor(
             }
         ) {
             setState { copy(isLoading = true, errorMessage = null) }
-            when (val result = ports.loadMovements()) {
-                is AuthResult.Success -> setState { copy(isLoading = false, movements = result.data) }
+            val pager = ports.loadMovementsPage
+            if (pager != null) {
+                val filter = currentState.typeFilter
+                when (val result = pager(filter, null)) {
+                    is AuthResult.Success -> if (currentState.typeFilter == filter) {
+                        setState { copy(isLoading = false, movements = result.data.items, nextCursor = result.data.nextCursor) }
+                    }
+                    is AuthResult.Failure -> setState { copy(isLoading = false, errorMessage = result.error.message) }
+                }
+            } else when (val result = ports.loadMovements()) {
+                is AuthResult.Success -> setState { copy(isLoading = false, movements = result.data, nextCursor = null) }
                 is AuthResult.Failure -> setState { copy(isLoading = false, errorMessage = result.error.message) }
             }
             when (val result = ports.loadCategories()) {
@@ -112,16 +134,39 @@ class MovementsListViewModel internal constructor(
         }
     }
 
+    private fun loadMore() {
+        val cursor = currentState.nextCursor ?: return
+        val pager = ports.loadMovementsPage ?: return
+        if (currentState.isLoadingMore || currentState.isLoading) return
+        val filter = currentState.typeFilter
+        viewModelScope.launch {
+            setState { copy(isLoadingMore = true) }
+            when (val result = pager(filter, cursor)) {
+                is AuthResult.Success -> if (currentState.typeFilter == filter) {
+                    setState {
+                        copy(
+                            isLoadingMore = false,
+                            movements = (movements + result.data.items).distinctBy { it.id },
+                            nextCursor = result.data.nextCursor
+                        )
+                    }
+                } else setState { copy(isLoadingMore = false) }
+                is AuthResult.Failure -> setState { copy(isLoadingMore = false, errorMessage = result.error.message) }
+            }
+        }
+    }
+
     private fun createMovement(intent: MovementsListIntent.CreateMovement) {
-        createMovement(
-            MovementDraft(
-                description = intent.description.trim(),
-                amount = intent.amount.trim(),
-                categoryId = intent.categoryId,
-                type = intent.type,
-                occurredAt = java.time.Instant.now().toString()
-            )
+        val draft = MovementDraft(
+            description = intent.description.trim(),
+            amount = canonicalMoney(intent.amount) ?: intent.amount.trim(),
+            categoryId = intent.categoryId,
+            type = intent.type,
+            occurredAt = java.time.Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString()
         )
+        // Reintento de la misma intención: conserva fecha y clave para que el servidor lo trate como replay.
+        val previous = pendingDraft
+        createMovement(if (previous != null && previous.copy(occurredAt = draft.occurredAt) == draft) previous else draft)
     }
 
     private fun createMovement(draft: MovementDraft) {
@@ -139,6 +184,8 @@ class MovementsListViewModel internal constructor(
             return
         }
 
+        // Misma intención (mismo payload) => misma clave; una intención distinta exige clave nueva.
+        if (pendingDraft?.copy(occurredAt = draft.occurredAt) != draft) idempotencyKey = null
         pendingDraft = draft
         if (idempotencyKey == null) idempotencyKey = ports.newIdempotencyKey()
         val key = idempotencyKey.orEmpty()
@@ -157,8 +204,8 @@ class MovementsListViewModel internal constructor(
                 is AuthResult.Success -> {
                     idempotencyKey = null
                     pendingDraft = null
-                    setState { copy(isSaving = false) }
-                    emitEffect(MovementsListEffect.ShowToast("Movimiento registrado en servidor."))
+                    setState { copy(isSaving = false, successCount = successCount + 1) }
+                    emitEffect(MovementsListEffect.ShowToast("Movimiento registrado."))
                     loadMovements()
                     ports.refreshSummary()
                     ports.refreshInsights()
@@ -173,15 +220,21 @@ class MovementsListViewModel internal constructor(
     }
 
     private fun deleteMovement(movementId: String) {
+        if (currentState.isSaving) return
         viewModelScope.launch {
+            setState { copy(isSaving = true, errorMessage = null) }
             when (val result = ports.deleteMovement(movementId)) {
                 is AuthResult.Success -> {
-                    emitEffect(MovementsListEffect.ShowToast("Movimiento eliminado exitosamente."))
+                    setState { copy(isSaving = false, successCount = successCount + 1) }
+                    emitEffect(MovementsListEffect.ShowToast("Movimiento eliminado."))
                     loadMovements()
+                    ports.refreshSummary()
+                    ports.refreshInsights()
+                    ports.refreshDashboard()
                 }
 
                 is AuthResult.Failure -> {
-                    setState { copy(errorMessage = result.error.message) }
+                    setState { copy(isSaving = false, errorMessage = result.error.message) }
                 }
             }
         }

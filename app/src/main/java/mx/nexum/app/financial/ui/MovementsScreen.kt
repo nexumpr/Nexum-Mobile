@@ -52,7 +52,9 @@ import compose.icons.tablericons.Coin
 import compose.icons.tablericons.Receipt
 import compose.icons.tablericons.Trash
 import compose.icons.tablericons.TrendingUp
+import mx.nexum.app.core.ui.NexumCloseOnSuccess
 import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumSecondaryButton
 import mx.nexum.app.core.ui.NexumErrorState
 import mx.nexum.app.core.ui.NexumIconBadge
 import mx.nexum.app.core.ui.NexumLoading
@@ -89,11 +91,13 @@ fun MovementsScreen(
     var conceptInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
     var selectedBudgetInput by remember { mutableStateOf<String?>(null) }
-    var categoryInput by remember { mutableStateOf("comida") }
+    var categoryInput by remember { mutableStateOf("") }
     var typeInput by remember { mutableStateOf("expense") }
 
-    val canonicalCategories = listOf("comida", "servicios", "transporte", "vivienda", "salud", "otros")
-    val visible = state.movements.filter { filter.type == null || it.type.lowercase() == filter.type }
+    // Categorías reales del catálogo compatibles con el tipo elegido; el nombre visible es solo presentación.
+    val catalogForType = state.categories.filter { it.type == null || it.type.equals(typeInput, ignoreCase = true) }
+    val chosenCategory = (selectedBudgetInput ?: categoryInput).ifBlank { catalogForType.firstOrNull()?.id.orEmpty() }
+    val visible = state.movements
     val grouped = visible.groupBy { it.occurredAt.take(10) }
 
     Box(
@@ -129,7 +133,10 @@ fun MovementsScreen(
                 MovementFilter.entries.forEach { option ->
                     FilterChip(
                         selected = filter == option,
-                        onClick = { filter = option },
+                        onClick = {
+                            filter = option
+                            onIntent(MovementsListIntent.FilterChanged(option.type))
+                        },
                         label = { Text(option.label, style = MaterialTheme.typography.labelMedium) }
                     )
                 }
@@ -178,6 +185,15 @@ fun MovementsScreen(
                             )
                         }
                     }
+                    if (state.nextCursor != null) {
+                        item(key = "load-more") {
+                            NexumSecondaryButton(
+                                text = if (state.isLoadingMore) "Cargando…" else "Cargar más movimientos",
+                                onClick = { onIntent(MovementsListIntent.LoadMore) },
+                                enabled = !state.isLoadingMore
+                            )
+                        }
+                    }
                 }
             }
         }
@@ -196,25 +212,38 @@ fun MovementsScreen(
         }
 
         pendingDelete?.let { target ->
+            NexumCloseOnSuccess(state.successCount) { pendingDelete = null }
             AlertDialog(
-                onDismissRequest = { pendingDelete = null },
+                onDismissRequest = { if (!state.isSaving) pendingDelete = null },
                 title = { Text("Eliminar movimiento", fontWeight = FontWeight.Bold) },
-                text = { Text("¿Eliminar «${target.description}»? Esta acción actualizará tus saldos.") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("¿Eliminar «${target.description}»? Esta acción actualizará tus saldos.")
+                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
                 confirmButton = {
-                    Button(onClick = {
-                        onIntent(MovementsListIntent.DeleteMovement(target.id))
-                        pendingDelete = null
-                    }) { Text("Eliminar") }
+                    Button(
+                        enabled = !state.isSaving,
+                        onClick = { onIntent(MovementsListIntent.DeleteMovement(target.id)) }
+                    ) { Text(if (state.isSaving) "Eliminando…" else "Eliminar") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingDelete = null }) { Text("Cancelar") }
+                    TextButton(enabled = !state.isSaving, onClick = { pendingDelete = null }) { Text("Cancelar") }
                 }
             )
         }
 
         if (showAddDialog) {
+            NexumCloseOnSuccess(state.successCount) {
+                showAddDialog = false
+                conceptInput = ""
+                amountInput = ""
+                selectedBudgetInput = null
+                categoryInput = ""
+            }
             AlertDialog(
-                onDismissRequest = { showAddDialog = false },
+                onDismissRequest = { if (!state.isSaving) showAddDialog = false },
                 title = { Text("Nuevo Movimiento", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
@@ -262,7 +291,7 @@ fun MovementsScreen(
                                         selected = isSelected,
                                         onClick = {
                                             selectedBudgetInput = budgetId
-                                            categoryInput = CategoryNormalizer.normalize(budgetId)
+                                            categoryInput = budgetId
                                         },
                                         label = {
                                             Text(
@@ -287,17 +316,24 @@ fun MovementsScreen(
                                 .fillMaxWidth()
                                 .horizontalScroll(rememberScrollState())
                         ) {
-                            canonicalCategories.forEach { cat ->
-                                val isSelected = categoryInput == cat && selectedBudgetInput == null
+                            if (catalogForType.isEmpty()) {
+                                Text(
+                                    text = "No se pudo cargar el catálogo de categorías.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            catalogForType.forEach { cat ->
+                                val isSelected = chosenCategory.equals(cat.id, ignoreCase = true) && selectedBudgetInput == null
                                 FilterChip(
                                     selected = isSelected,
                                     onClick = {
-                                        categoryInput = cat
+                                        categoryInput = cat.id
                                         selectedBudgetInput = null
                                     },
                                     label = {
                                         Text(
-                                            text = CategoryLabelFormatter.format(cat),
+                                            text = cat.name,
                                             style = MaterialTheme.typography.labelSmall
                                         )
                                     }
@@ -311,38 +347,40 @@ fun MovementsScreen(
                         ) {
                             FilterChip(
                                 selected = typeInput == "income",
-                                onClick = { typeInput = "income" },
+                                onClick = {
+                                    typeInput = "income"
+                                    categoryInput = ""
+                                    selectedBudgetInput = null
+                                },
                                 label = { Text("Ingreso") },
                                 modifier = Modifier.weight(1f)
                             )
                             FilterChip(
                                 selected = typeInput == "expense",
-                                onClick = { typeInput = "expense" },
+                                onClick = {
+                                    typeInput = "expense"
+                                    categoryInput = ""
+                                    selectedBudgetInput = null
+                                },
                                 label = { Text("Gasto") },
                                 modifier = Modifier.weight(1f)
                             )
                         }
+                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = !state.isSaving,
+                        enabled = !state.isSaving && conceptInput.isNotBlank() && amountInput.isNotBlank() && chosenCategory.isNotBlank(),
                         onClick = {
-                            if (conceptInput.isNotBlank() && amountInput.isNotBlank()) {
-                                val targetCat = selectedBudgetInput?.ifBlank { null } ?: categoryInput.trim().lowercase().ifBlank { "otros" }
-                                onIntent(MovementsListIntent.CreateMovement(conceptInput.trim(), amountInput.trim(), targetCat, typeInput))
-                            }
-                            showAddDialog = false
-                            conceptInput = ""
-                            amountInput = ""
-                            selectedBudgetInput = null
+                            onIntent(MovementsListIntent.CreateMovement(conceptInput.trim(), amountInput.trim(), chosenCategory, typeInput))
                         }
                     ) {
-                        Text("Registrar en Servidor")
+                        Text(if (state.isSaving) "Registrando…" else "Registrar movimiento")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showAddDialog = false }) {
+                    TextButton(enabled = !state.isSaving, onClick = { showAddDialog = false }) {
                         Text("Cancelar")
                     }
                 }

@@ -62,6 +62,9 @@ internal object MovementInputValidator {
         if (trimmed.equals("otro", ignoreCase = true) && categories.any { it.id == "cat-1" }) {
             return "La categoría seleccionada no está activa en el catálogo."
         }
+        if (categories.isNotEmpty() && categories.none { it.id.equals(trimmed, ignoreCase = true) }) {
+            return "Selecciona una categoría del catálogo."
+        }
         val inactiveMatched = categories.firstOrNull {
             it.id.equals(trimmed, ignoreCase = true) && !it.isActive
         }

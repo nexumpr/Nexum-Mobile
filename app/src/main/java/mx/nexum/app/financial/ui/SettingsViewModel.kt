@@ -38,6 +38,8 @@ sealed interface SettingsIntent : UiIntent {
     data class ConfirmPasswordChanged(val v: String) : SettingsIntent
     data class ToggleTheme(val isDark: Boolean) : SettingsIntent
     data object SubmitChangePassword : SettingsIntent
+    data object OpenChangePassword : SettingsIntent
+    data object OpenIncome : SettingsIntent
     data object OpenPrivacy : SettingsIntent
     data object OpenHelp : SettingsIntent
     data object OpenDemo : SettingsIntent
@@ -64,6 +66,8 @@ sealed interface SettingsEffect : UiEffect {
     data object NavigateToReminders : SettingsEffect
     data object NavigateToExport : SettingsEffect
     data object NavigateToActiveSessions : SettingsEffect
+    data object NavigateToChangePassword : SettingsEffect
+    data object NavigateToIncome : SettingsEffect
     data class ShowToast(val message: String) : SettingsEffect
 }
 
@@ -88,7 +92,8 @@ class SettingsViewModel(
                 setState { copy(isDarkTheme = intent.isDark) }
                 onThemeChanged(intent.isDark)
             }
-            SettingsIntent.SubmitChangePassword -> changePassword()
+            SettingsIntent.OpenIncome -> emitEffect(SettingsEffect.NavigateToIncome)
+            SettingsIntent.SubmitChangePassword, SettingsIntent.OpenChangePassword -> emitEffect(SettingsEffect.NavigateToChangePassword)
             SettingsIntent.OpenPrivacy -> emitEffect(SettingsEffect.NavigateToPrivacy)
             SettingsIntent.OpenHelp -> emitEffect(SettingsEffect.NavigateToHelp)
             SettingsIntent.OpenDemo -> {
@@ -126,33 +131,6 @@ class SettingsViewModel(
                 }
                 is AuthResult.Failure -> setState { copy(demoBootstrapEnabled = false) }
             }
-        }
-    }
-
-    private fun changePassword() {
-        val current = currentState
-        if (current.currentPassword.isBlank() || current.newPassword.length < 8) {
-            setState { copy(errorMessage = "La nueva contraseña debe tener al menos 8 caracteres.") }
-            return
-        }
-        if (current.newPassword != current.confirmPassword) {
-            setState { copy(errorMessage = "Las contraseñas no coinciden.") }
-            return
-        }
-
-        viewModelScope.launch {
-            setState { copy(isLoading = true, errorMessage = null, successMessage = null) }
-            kotlinx.coroutines.delay(600)
-            setState {
-                copy(
-                    isLoading = false,
-                    successMessage = "Contraseña actualizada exitosamente.",
-                    currentPassword = "",
-                    newPassword = "",
-                    confirmPassword = ""
-                )
-            }
-            emitEffect(SettingsEffect.ShowToast("Contraseña actualizada exitosamente."))
         }
     }
 

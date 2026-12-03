@@ -127,6 +127,10 @@ class GatedFinancialRepository(
         to: String?
     ): AuthResult<List<MovementOleada2Dto>> =
         guarded { delegate.getMovementsOleada2(limit, cursor, type, from, to) }
+    override suspend fun updateIncomeExact(amount: String, frequency: String): AuthResult<IncomeDto> =
+        guarded { delegate.updateIncomeExact(amount, frequency) }
+    override suspend fun getMovementsPage(limit: Int?, cursor: String?, type: String?): AuthResult<MovementsPage> =
+        guarded { delegate.getMovementsPage(limit, cursor, type) }
     override suspend fun createMovementOleada2(
         request: CreateMovementOleada2Request,
         idempotencyKey: String?

@@ -18,7 +18,6 @@ import mx.nexum.app.financial.data.dto.GoalOleada2Dto
 import mx.nexum.app.financial.data.dto.GoalTotalsDto
 import java.math.BigDecimal
 import java.time.Instant
-import java.util.Locale
 import java.util.UUID
 
 data class GoalsUiState(
@@ -34,7 +33,15 @@ data class GoalsUiState(
     val contributionValidationError: String? = null,
     val contributionError: String? = null,
     val isPreviewing: Boolean = false,
-    val isCommitting: Boolean = false
+    val isCommitting: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val successCount: Int = 0,
+    val formError: String? = null,
+    val showHistory: Boolean = false,
+    val historyLoading: Boolean = false,
+    val historyError: String? = null,
+    val contributions: List<ContributionDto> = emptyList(),
+    val goalActionError: String? = null
 ) : UiState {
     val canConfirmContribution: Boolean
         get() = contributionPreview?.canCommit == true &&
@@ -53,6 +60,11 @@ sealed interface GoalsIntent : UiIntent {
     data class UpdateContributionAllocation(val goalId: String, val amount: String) : GoalsIntent
     data object PreviewContribution : GoalsIntent
     data object ConfirmContribution : GoalsIntent
+    data class DeleteGoal(val goalId: String) : GoalsIntent
+    data class EditGoal(val goalId: String, val name: String, val targetAmount: String, val targetDate: String) : GoalsIntent
+    data object OpenHistory : GoalsIntent
+    data object CloseHistory : GoalsIntent
+    data class ReverseContribution(val contributionId: String, val reason: String) : GoalsIntent
 }
 
 @Suppress("unused")
@@ -68,7 +80,11 @@ internal data class GoalsViewModelPorts(
     val createContribution: suspend (String, String, List<GoalAllocationDto>, String, String?) -> AuthResult<ContributionDto>,
     val refreshGoalDetail: suspend (String) -> AuthResult<GoalDto>,
     val refreshFinancialSummary: suspend () -> AuthResult<FinancialSummaryResponse>,
-    val now: () -> Instant = { Instant.now() }
+    val now: () -> Instant = { Instant.now() },
+    val deleteGoal: (suspend (String) -> AuthResult<Unit>)? = null,
+    val updateGoal: (suspend (String, mx.nexum.app.financial.data.dto.GoalPatch, String?) -> AuthResult<GoalOleada2Dto>)? = null,
+    val loadContributions: (suspend () -> AuthResult<mx.nexum.app.financial.data.dto.PageOfContributionResponse>)? = null,
+    val reverseContribution: (suspend (String, String, String?) -> AuthResult<ContributionDto>)? = null
 ) {
     companion object {
         fun from(repository: FinancialRepository) = GoalsViewModelPorts(
@@ -81,7 +97,11 @@ internal data class GoalsViewModelPorts(
                 repository.createGoalContribution(amount, currency, allocations, occurredAt, key)
             },
             refreshGoalDetail = { goalId -> repository.getGoalDetail(goalId) },
-            refreshFinancialSummary = { repository.getFinancialSummary() }
+            refreshFinancialSummary = { repository.getFinancialSummary() },
+            deleteGoal = { repository.deleteGoalOleada3(it) },
+            updateGoal = { id, patch, ifMatch -> repository.updateGoal(id, patch, ifMatch) },
+            loadContributions = { repository.getGoalContributions(limit = 50) },
+            reverseContribution = { id, reason, key -> repository.reverseGoalContribution(id, reason, key) }
         )
     }
 }
@@ -149,6 +169,11 @@ class GoalsViewModel internal constructor(
             is GoalsIntent.UpdateContributionAllocation -> updateContributionAllocation(intent.goalId, intent.amount)
             GoalsIntent.PreviewContribution -> previewContribution()
             GoalsIntent.ConfirmContribution -> confirmContribution()
+            is GoalsIntent.DeleteGoal -> deleteGoal(intent.goalId)
+            is GoalsIntent.EditGoal -> editGoal(intent.goalId, intent.name, intent.targetAmount, intent.targetDate)
+            GoalsIntent.OpenHistory -> openHistory()
+            GoalsIntent.CloseHistory -> setState { copy(showHistory = false, historyError = null) }
+            is GoalsIntent.ReverseContribution -> reverseContribution(intent.contributionId, intent.reason)
         }
     }
 
@@ -175,36 +200,152 @@ class GoalsViewModel internal constructor(
         }
     }
 
+    private val goalKeys = mutableMapOf<String, String>()
+    private val reverseKeys = mutableMapOf<String, String>()
+
+    /** Valida y normaliza la fecha objetivo sin sustituirla silenciosamente. */
+    private fun validateTargetDate(raw: String): Pair<String?, String?> {
+        val date = runCatching { java.time.LocalDate.parse(raw.trim()) }.getOrNull()
+            ?: return null to "La fecha objetivo debe tener formato AAAA-MM-DD."
+        if (date.isBefore(java.time.LocalDate.now())) return null to "La fecha objetivo no puede estar en el pasado."
+        return date.toString() to null
+    }
+
     private fun createGoal(name: String, rawTarget: String, rawInitial: String, targetDate: String) {
-        val targetVal = rawTarget.replace("$", "").trim().toDoubleOrNull() ?: 0.0
-        if (name.isBlank() || targetVal <= 0.0) {
-            setState { copy(errorMessage = "Nombre y monto objetivo válidos requeridos.") }
+        if (currentState.isCreating) return
+        val cleanName = name.trim()
+        val target = canonicalMoney(rawTarget)
+        val initial = if (rawInitial.isBlank()) "0.00" else canonicalMoney(rawInitial)
+        val (date, dateError) = validateTargetDate(targetDate)
+        val error = when {
+            cleanName.isEmpty() || cleanName.length > 120 -> "El nombre debe tener entre 1 y 120 caracteres."
+            target == null || target.toBigDecimal().signum() <= 0 -> "Ingresa un monto objetivo mayor a 0 con hasta dos decimales."
+            initial == null -> "El ahorro inicial debe ser un monto válido con hasta dos decimales."
+            initial.toBigDecimal() > target.toBigDecimal() -> "El ahorro inicial no puede superar el monto objetivo."
+            dateError != null -> dateError
+            else -> null
+        }
+        if (error != null) {
+            setState { copy(formError = error) }
             return
         }
 
-        val formattedTarget = String.format(Locale.US, "%.2f", targetVal)
-        val initialVal = rawInitial.replace("$", "").trim().toDoubleOrNull() ?: 0.0
-        val formattedInitial = String.format(Locale.US, "%.2f", initialVal)
-
         viewModelScope.launch {
-            setState { copy(isCreating = true, errorMessage = null) }
+            setState { copy(isCreating = true, formError = null) }
             val request = CreateGoalOleada2Request(
-                name = name,
-                targetAmount = formattedTarget,
+                name = cleanName,
+                targetAmount = target!!,
                 currency = "MXN",
-                targetDate = targetDate,
-                initialSavedAmount = formattedInitial
+                targetDate = date!!,
+                initialSavedAmount = initial!!
             )
-            val idempotencyKey = "android-goal-" + UUID.randomUUID().toString()
+            val signature = request.toString()
+            val idempotencyKey = goalKeys.getOrPut(signature) { "android-goal-" + UUID.randomUUID().toString() }
             when (val result = ports.createGoal(request, idempotencyKey)) {
                 is AuthResult.Success -> {
-                    setState { copy(isCreating = false) }
-                    emitEffect(GoalsEffect.ShowToast("Meta creada con éxito."))
+                    goalKeys.remove(signature)
+                    setState { copy(isCreating = false, successCount = successCount + 1) }
+                    emitEffect(GoalsEffect.ShowToast("Meta creada."))
                     loadGoals()
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isCreating = false, errorMessage = result.error.message) }
+                    setState { copy(isCreating = false, formError = result.error.message) }
                 }
+            }
+        }
+    }
+
+    private fun editGoal(goalId: String, name: String, rawTarget: String, targetDate: String) {
+        val update = ports.updateGoal ?: return
+        if (currentState.isSubmitting) return
+        val goal = currentState.goals.firstOrNull { it.id == goalId } ?: return
+        val target = canonicalMoney(rawTarget)
+        val dateText = targetDate.trim()
+        val dateChanged = dateText != goal.targetDate.take(10)
+        val (date, dateError) = if (dateChanged) validateTargetDate(dateText) else goal.targetDate.take(10) to null
+        val error = when {
+            name.isBlank() || name.trim().length > 120 -> "El nombre debe tener entre 1 y 120 caracteres."
+            target == null || target.toBigDecimal().signum() <= 0 -> "Ingresa un monto objetivo mayor a 0 con hasta dos decimales."
+            dateError != null -> dateError
+            else -> null
+        }
+        if (error != null) {
+            setState { copy(formError = error) }
+            return
+        }
+        viewModelScope.launch {
+            setState { copy(isSubmitting = true, formError = null) }
+            val patch = mx.nexum.app.financial.data.dto.GoalPatch(
+                name = name.trim(),
+                targetAmount = target,
+                targetDate = date
+            )
+            when (val result = update(goalId, patch, "\"v${goal.version}\"")) {
+                is AuthResult.Success -> {
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    emitEffect(GoalsEffect.ShowToast("Meta actualizada."))
+                    loadGoals()
+                }
+                is AuthResult.Failure -> {
+                    setState { copy(isSubmitting = false, formError = result.error.message) }
+                    loadGoals()
+                }
+            }
+        }
+    }
+
+    private fun deleteGoal(goalId: String) {
+        val delete = ports.deleteGoal ?: return
+        if (currentState.isSubmitting) return
+        viewModelScope.launch {
+            setState { copy(isSubmitting = true, formError = null) }
+            when (val result = delete(goalId)) {
+                is AuthResult.Success -> {
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    emitEffect(GoalsEffect.ShowToast("Meta eliminada."))
+                    loadGoals()
+                    ports.refreshFinancialSummary()
+                }
+                is AuthResult.Failure -> setState { copy(isSubmitting = false, formError = result.error.message) }
+            }
+        }
+    }
+
+    private fun openHistory() {
+        val loader = ports.loadContributions ?: return
+        setState { copy(showHistory = true, historyLoading = true, historyError = null) }
+        viewModelScope.launch {
+            when (val result = loader()) {
+                is AuthResult.Success -> setState { copy(historyLoading = false, contributions = result.data.items) }
+                is AuthResult.Failure -> setState { copy(historyLoading = false, historyError = result.error.message) }
+            }
+        }
+    }
+
+    private fun reverseContribution(contributionId: String, reason: String) {
+        val reverse = ports.reverseContribution ?: return
+        if (currentState.isSubmitting) return
+        val cleanReason = reason.trim()
+        if (cleanReason.length !in 3..200) {
+            setState { copy(formError = "Indica un motivo de entre 3 y 200 caracteres.") }
+            return
+        }
+        viewModelScope.launch {
+            setState { copy(isSubmitting = true, formError = null) }
+            val signature = "$contributionId|$cleanReason"
+            val key = reverseKeys.getOrPut(signature) { "android-rev-" + UUID.randomUUID().toString() }
+            when (val result = reverse(contributionId, cleanReason, key)) {
+                is AuthResult.Success -> {
+                    reverseKeys.remove(signature)
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    emitEffect(GoalsEffect.ShowToast("Aportación revertida."))
+                    ports.loadContributions?.invoke()?.let { r ->
+                        if (r is AuthResult.Success) setState { copy(contributions = r.data.items) }
+                    }
+                    loadGoals()
+                    ports.refreshFinancialSummary()
+                }
+                is AuthResult.Failure -> setState { copy(isSubmitting = false, formError = result.error.message) }
             }
         }
     }

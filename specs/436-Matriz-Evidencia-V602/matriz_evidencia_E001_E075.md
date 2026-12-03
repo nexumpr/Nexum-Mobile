@@ -2,8 +2,8 @@
 project: Nexum-Mobile
 unit: 436-Matriz-Evidencia-V602
 kind: evidence-matrix
-version: 1.0.0
-status: sintetico_verificado
+version: 2.0.0
+status: integracion_local_verificada
 ---
 
 # Matriz de evidencia E001–E075
@@ -19,85 +19,90 @@ status: sintetico_verificado
 - La fuente canónica externa (`OpenAPI`/`sdd/03-endpoints`) no está disponible localmente; esta matriz es una reconstrucción trazable, no autoridad de contrato.
 - Los identificadores `{...}` son marcadores de ruta sanitizados.
 
-| ID | Método | Ruta sanitizada | Bearer | Evidencia local | Estado |
-| --- | --- | --- | --- | --- | --- |
-| E001 | POST | `/auth/register` | No | `Nexum_Guia_Integracion_Android_E001_E011.md:33`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E002 | POST | `/auth/login` | No | `Nexum_Guia_Integracion_Android_E001_E011.md:34`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E003 | POST | `/auth/refresh` | No | `Nexum_Guia_Integracion_Android_E001_E011.md:35`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E004 | POST | `/auth/logout` | Sí | `Nexum_Guia_Integracion_Android_E001_E011.md:36`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E005 | POST | `/auth/password/forgot` | No | `Nexum_Guia_Integracion_Android_E001_E011.md:37`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E006 | POST | `/auth/password/reset` | No | `Nexum_Guia_Integracion_Android_E001_E011.md:38`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E007 | POST | `/auth/password/change` | Sí | `Nexum_Guia_Integracion_Android_E001_E011.md:39`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E008 | GET | `/auth/sessions` | Sí | `Nexum_Guia_Integracion_Android_E001_E011.md:40`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E009 | DELETE | `/auth/sessions/{sessionId}` | Sí | `Nexum_Guia_Integracion_Android_E001_E011.md:41`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E010 | POST | `/auth/email-verification/request` | Sí | `Nexum_Guia_Integracion_Android_E001_E011.md:42`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E011 | POST | `/auth/email-verification/confirm` | No | `Nexum_Guia_Integracion_Android_E001_E011.md:43`; `AuthApiService.kt` | VERIFICADO LOCAL |
-| E012 | GET | `/users/me` | Sí | Guía oleada 1:22; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E013 | PATCH | `/users/me` | Sí | Guía oleada 1:23; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E014 | DELETE | `/users/me` | Sí | `260-Eliminar-Cuenta`; `FinancialApiService.kt:296` | VERIFICADO LOCAL |
-| E015 | GET | `/privacy/notices/current` | No | Guía oleada 1:24; `AuthApiService.kt`; `FinancialApiService.kt:256` | VERIFICADO LOCAL |
-| E016 | GET | `/users/me/consents` | Sí | Guía oleada 1:25; `FinancialApiService.kt:261` | VERIFICADO LOCAL |
-| E017 | POST | `/users/me/consents` | Sí | Guía oleada 1:26; `FinancialApiService.kt:266` | VERIFICADO LOCAL |
-| E018 | GET | `/users/me/onboarding` | Sí | Guía oleada 1:27; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E019 | PATCH | `/users/me/onboarding` | Sí | Guía oleada 1:28; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E020 | GET | `/users/me/export` | Sí | `memoria.md` §45/§63; `FinancialApiService.kt:371` | VERIFICADO LOCAL |
-| E021 | GET | `/bootstrap` | Sí | `330-Bootstrap-Inicial/spec.md:13`; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E022 | GET | `/catalogs/categories` | No | Guía oleada 1:29; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E023 | GET | `/catalogs/frequencies` | No | Guía oleada 1:30; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E024 | GET | `/income` | Sí | Guía oleada 1:31; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E025 | PUT | `/income` | Sí | Guía oleada 1:32; `FinancialApiService.kt` | VERIFICADO LOCAL |
-| E026 | GET | `/financial-summary` | Sí | `memoria.md:331-335`; `FinancialApiService.kt:378` | VERIFICADO LOCAL |
-| E027 | GET | `/movements` | Sí | `memoria.md:341-345`; `FinancialApiService.kt:302` | VERIFICADO LOCAL |
-| E028 | POST | `/movements` | Sí | `memoria.md:351-355`; `FinancialApiService.kt:312` | VERIFICADO LOCAL |
-| E029 | GET | `/movements/{movementId}` | Sí | `memoria.md:361-365`; `FinancialApiService.kt:141`; `FinancialRepository.kt:367`; `GatedFinancialRepository.kt:76` | IMPLEMENTADO LOCAL · SIN UI |
-| E030 | PATCH | `/movements/{movementId}` | Sí | `memoria.md:371-375`; `FinancialApiService.kt:147`; `FinancialRepository.kt:374`; `GatedFinancialRepository.kt:78` | IMPLEMENTADO LOCAL · SIN UI |
-| E031 | DELETE | `/movements/{movementId}` | Sí | `320-Eliminar-Movimiento/spec.md`; `memoria.md:402-406` | VERIFICADO LOCAL |
-| E032 | GET | `/recurring-payments` | Sí | `memoria.md:412-416`; `FinancialApiService.kt:325` | VERIFICADO LOCAL |
-| E033 | POST | `/recurring-payments` | Sí | `memoria.md:412-416`; `FinancialApiService.kt:334` | VERIFICADO LOCAL |
-| E034 | GET | `/recurring-payments/{recurringPaymentId}` | Sí | `memoria.md:412-416`; `FinancialApiService.kt:175`; `FinancialRepository.kt:419`; `RecurringPaymentsViewModel.kt:204` | IMPLEMENTADO LOCAL · SIN UI |
-| E035 | PATCH | `/recurring-payments/{recurringPaymentId}` | Sí | `memoria.md:412-416`; `FinancialApiService.kt:341` | VERIFICADO LOCAL |
-| E036 | DELETE | `/recurring-payments/{recurringPaymentId}` | Sí | `memoria.md:412-416`; `FinancialApiService.kt:349` | VERIFICADO LOCAL |
-| E037 | POST | `/recurring-payments/{recurringPaymentId}/payments` | Sí | `memoria.md:422-426`; `FinancialApiService.kt:384` | VERIFICADO LOCAL |
-| E038 | GET | `/goals` | Sí | `memoria.md:432-436`; `FinancialApiService.kt:355` | VERIFICADO LOCAL |
-| E039 | POST | `/goals` | Sí | `memoria.md:432-436`; `FinancialApiService.kt:363` | VERIFICADO LOCAL |
-| E040 | GET | `/goals/{goalId}` | Sí | `memoria.md:432-436` | VERIFICADO LOCAL |
-| E041 | PATCH | `/goals/{goalId}` | Sí | `memoria.md:1018-1019`; `V602ContractShapeTest.kt` | VERIFICADO LOCAL |
-| E042 | DELETE | `/goals/{goalId}` | Sí | `FinancialApiService.kt:392` | VERIFICADO LOCAL |
-| E043 | POST | `/goal-contributions/preview` | Sí | `memoria.md:1139-1157`; `FinancialApiService.kt:398` | VERIFICADO LOCAL |
-| E044 | POST | `/goal-contributions` | Sí | `memoria.md:1139-1157`; `FinancialApiService.kt:404` | VERIFICADO LOCAL |
-| E045 | GET | `/goal-contributions` | Sí | `FinancialApiService.kt:411` | VERIFICADO LOCAL |
-| E046 | GET | `/goal-contributions/{contributionId}` | Sí | `FinancialApiService.kt:422` | VERIFICADO LOCAL |
-| E047 | POST | `/goal-contributions/{contributionId}/reverse` | Sí | `FinancialApiService.kt:428` | VERIFICADO LOCAL |
-| E048 | GET | `/budgets` | Sí | `memoria.md:1044-1046`; `FinancialApiService.kt:436` | VERIFICADO LOCAL |
-| E049 | PUT | `/budgets` | Sí | `memoria.md:1044-1046`; `FinancialApiService.kt:444` | VERIFICADO LOCAL |
-| E050 | GET | `/budgets/usage` | Sí | `FinancialApiService.kt:451` | VERIFICADO LOCAL |
-| E051 | GET | `/dashboard` | Sí | `memoria.md:1160-1173`; `FinancialApiService.kt:457` | VERIFICADO LOCAL |
-| E052 | GET | `/analytics/insights` | Sí | `memoria.md:999`; `FinancialApiService.kt:465` | VERIFICADO LOCAL |
-| E053 | GET | `/analytics/categories` | Sí | `memoria.md:999`; `FinancialApiService.kt:471` | VERIFICADO LOCAL |
-| E054 | GET | `/analytics/spending-patterns` | Sí | `FinancialDtos.kt:538`; `FinancialApiService.kt:477` | VERIFICADO LOCAL |
-| E055 | GET | `/analytics/recommendations` | Sí | `memoria.md:999`; `FinancialApiService.kt:483` | VERIFICADO LOCAL |
-| E056 | GET | `/analytics/savings-streak` | Sí | `FinancialDtos.kt:580`; `FinancialApiService.kt:489` | VERIFICADO LOCAL |
-| E057 | GET | `/notification-preferences` | Sí | `memoria.md:999`; `FinancialApiService.kt:494` | VERIFICADO LOCAL |
-| E058 | PUT | `/notification-preferences` | Sí | `memoria.md:1044-1046`; `FinancialApiService.kt:499` | VERIFICADO LOCAL |
-| E059 | POST | `/devices/push-tokens` | Sí | `memoria.md:1115-1137`; `FinancialApiService.kt:506` | VERIFICADO LOCAL |
-| E060 | DELETE | `/devices/push-tokens/{deviceRegistrationId}` | Sí | `memoria.md:1115-1137`; `FinancialApiService.kt:513` | VERIFICADO LOCAL |
-| E061 | GET | `/notifications` | Sí | `memoria.md:999`; `FinancialApiService.kt:519` | VERIFICADO LOCAL |
-| E062 | PATCH | `/notifications/{notificationId}/read` | Sí | `FinancialApiService.kt:528` | VERIFICADO LOCAL |
-| E063 | POST | `/notifications/read-all` | Sí | `memoria.md:1018-1019`; `FinancialApiService.kt:534` | VERIFICADO LOCAL |
-| E064 | GET | `/reminders` | Sí | `memoria.md:999`; `FinancialApiService.kt:539` | VERIFICADO LOCAL |
-| E065 | POST | `/reminders` | Sí | `RemindersScreen.kt:157`; `FinancialApiService.kt:547` | VERIFICADO LOCAL |
-| E066 | PATCH | `/reminders/{reminderId}` | Sí | `RemindersViewModel.kt:100`; `FinancialApiService.kt:554` | VERIFICADO LOCAL |
-| E067 | DELETE | `/reminders/{reminderId}` | Sí | `RemindersViewModel.kt:127`; `FinancialApiService.kt:562` | VERIFICADO LOCAL |
-| E068 | GET | `/users/me/preferences` | Sí | Guía oleada 1:33; `memoria.md:965-970` | VERIFICADO LOCAL |
-| E069 | PATCH | `/users/me/preferences` | Sí | Guía oleada 1:34; `FinancialApiService.kt:278` | VERIFICADO LOCAL |
-| E070 | GET | `/help/faq` | No | Guía oleada 1:35; `memoria.md:1189` | VERIFICADO LOCAL |
-| E071 | GET | `/education/tips` | No | Guía oleada 1:36; `memoria.md:1189` | VERIFICADO LOCAL |
-| E072 | GET | `/health/live` | No | `432-Diagnostico-Salud`; `FinancialApiService.kt:568` | VERIFICADO LOCAL |
-| E073 | GET | `/health/ready` | No | `432-Diagnostico-Salud`; `FinancialApiService.kt:571` | VERIFICADO LOCAL |
-| E074 | GET | `/demo/bootstrap` | Sí | `430-Modo-Sandbox-Demo`; `memoria.md:1201`; `FinancialApiService.kt:574` | VERIFICADO LOCAL |
-| E075 | POST | `/voice/parse` | Sí | `memoria.md:1159-1173`; `FinancialApiService.kt:579` | VERIFICADO LOCAL |
+**Actualización v2.0 (Paso 4).** Rutas y métodos de las 75 operaciones comparados automáticamente con la Guía v0.21.4: 75/75 coinciden con los Retrofit declarados. `PASS_INTEGRACION_LOCAL(HTTP)` = prueba `HttpIntegrationFlowsTest` (ViewModel → Repository real → Retrofit/OkHttp → MockWebServer); `(VM)` = ViewModel con repositorio simulado. Ninguna fila usa servidor simulado como evidencia productiva; solo E072/E073 tienen `PASS_PRODUCTIVO` (GET público de salud, 2026-12-02, HTTP 200). El resto queda `PENDIENTE_PRUEBA_PRODUCTIVA` hasta contar con dispositivo y cuenta de pruebas.
+
+**Leyenda de estado de integración:** `IMPLEMENTADO LOCAL · SIN UI` = repositorio y Retrofit listos sin pantalla dedicada (E021, E023, E029, E030, E046, E072, E073); el resto está conectado a una pantalla o proceso automático.
+
+| ID | Método y ruta | Pantalla o proceso | ViewModel/servicio | Repository y API | Estado de integración | Prueba asociada | Validación local | Validación productiva | Pendientes |
+|---|---|---|---|---|---|---|---|---|---|
+| E001 | POST `/auth/register` | Registro | RegisterViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | RegisterViewModelTest/U440 | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E002 | POST `/auth/login` | Login | LoginViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | AuthRepository*Test | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E003 | POST `/auth/refresh` | Automático (401) | TokenAuthenticator / AuthRepositoryImpl (Mutex) | AuthRepositoryImpl.AuthApiService | INTERNO (NO_REQUIERE_UI: renovación automática con Mutex) | AuthRepository refresh tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E004 | POST `/auth/logout` | Ajustes > Cerrar sesión | SettingsViewModel / AuthRepositoryImpl | AuthRepositoryImpl.AuthApiService | CONECTADO | V605LogoutLifecycleTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E005 | POST `/auth/password/forgot` | Recuperar contraseña | ForgotPasswordViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | U170 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E006 | POST `/auth/password/reset` | Restablecer contraseña | ResetPasswordViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | U180 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E007 | POST `/auth/password/change` | Ajustes > Cambiar contraseña (overlay) | ChangePasswordViewModel | AuthRepositoryImpl.AuthApiService | CORREGIDO: Ajustes tenía un formulario simulado (delay, sin HTTP, mín. 8); ahora abre el flujo real (mín. 12, cierra sesión al éxito) | U190 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E008 | GET `/auth/sessions` | Ajustes > Dispositivos y sesiones | SessionsViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | U200 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E009 | DELETE `/auth/sessions/{sessionId}` | Sesiones > Cerrar sesión | SessionsViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | U210 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E010 | POST `/auth/email-verification/request` | Perfil > Verificar correo | EmailVerificationViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | U220 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E011 | POST `/auth/email-verification/confirm` | Confirmar verificación | ConfirmEmailVerificationViewModel | AuthRepositoryImpl.AuthApiService | CONECTADO | U230 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E012 | GET `/users/me` | Perfil | ProfileViewModel | FinancialRepositoryImpl.getUserProfile | CONECTADO | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E013 | PATCH `/users/me` | Perfil > Guardar cambios (If-Match) | ProfileViewModel | FinancialRepositoryImpl.updateProfile | CONECTADO | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E014 | DELETE `/users/me` | Ajustes > Eliminar cuenta (202 scheduled) | SettingsViewModel | FinancialRepositoryImpl.deleteAccount | CONECTADO | E014AccountDeletionContractTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E015 | GET `/privacy/notices/current` | Privacidad | PrivacyNoticeViewModel | FinancialRepositoryImpl.getCurrentPrivacyNotice | CORREGIDO: ya no muestra un aviso genérico inventado si falla; reintento | HttpIntegrationFlowsTest.avisoDePrivacidadNoSeInventa... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E016 | GET `/users/me/consents` | Privacidad (estado) | PrivacyNoticeViewModel | FinancialRepositoryImpl.getUserConsents | CONECTADO | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E017 | POST `/users/me/consents` | Privacidad > Aceptar | PrivacyNoticeViewModel | FinancialRepositoryImpl.recordConsent | CORREGIDO: solo acepta la versión realmente cargada del backend | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E018 | GET `/users/me/onboarding` | Arranque / onboarding | OnboardingViewModel | FinancialRepositoryImpl.getOnboardingStatus | CONECTADO | Onboarding tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E019 | PATCH `/users/me/onboarding` | Onboarding > Continuar | OnboardingViewModel | FinancialRepositoryImpl.completeOnboarding | CONECTADO | Onboarding tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E020 | GET `/users/me/export` | Perfil/Ajustes > Exportar datos | ProfileViewModel | FinancialRepositoryImpl.getUserExportAll | CONECTADO | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E021 | GET `/bootstrap` | Ninguna (reservado) | — | FinancialRepositoryImpl.getBootstrap | NO_REQUIERE_UI: agregado de arranque no consumido; la app usa endpoints individuales | V602ContractShapeTest | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Decidir si se consume al arranque |
+| E022 | GET `/catalogs/categories` | Movimientos/Presupuestos (selector de categoría) | MovementsListViewModel / BudgetsViewModel | FinancialRepositoryImpl.getCategories | CORREGIDO: IDs reales del catálogo (antes etiquetas en español hardcodeadas) | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E023 | GET `/catalogs/frequencies` | Pagos recurrentes (catálogo de frecuencias) | — | FinancialRepositoryImpl.getFrequencies | NO_REQUIERE_UI: la creación usa 'monthly' fijo; selector de frecuencia pendiente | V602ContractShapeTest | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Selector de frecuencia en el formulario |
+| E024 | GET `/income` | Ajustes > Ingreso mensual | IncomeViewModel | FinancialRepositoryImpl.getIncome | CORREGIDO: la pantalla no tenía navegación; ahora accesible desde Ajustes | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E025 | PUT `/income` | Ajustes > Ingreso mensual | IncomeViewModel | FinancialRepositoryImpl.updateIncomeExact | CORREGIDO: importe decimal exacto (antes Double) + refresca resumen | HttpIntegrationFlowsTest.ingresoSeEnviaComoDecimalExacto... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E026 | GET `/financial-summary` | Resumen | FinancialSummaryViewModel | FinancialRepositoryImpl.getFinancialSummaryOleada3 | CONECTADO | PreferencesAndSummaryRegressionTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E027 | GET `/movements` | Movimientos | MovementsListViewModel | FinancialRepositoryImpl.getMovementsPage | CORREGIDO: filtro por tipo en servidor, cursor real y 'Cargar más' (antes solo primera página) | HttpIntegrationFlowsTest.movimientosUsanFiltroDeServidorYCursorReal | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E028 | POST `/movements` | Movimientos > Nuevo / Voz / Presupuesto | MovementsListViewModel | FinancialRepositoryImpl.createMovementOleada2 | CORREGIDO: categoría del catálogo, monto exacto, clave idempotente por intención, formulario no se cierra hasta éxito | HttpIntegrationFlowsTest.movimientoUsaCategoriaDelCatalogo...; V607 | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E029 | GET `/movements/{movementId}` | Reservado (detalle) | — | FinancialRepositoryImpl.getMovementDetail | NO_REQUIERE_UI: la lista ya trae el detalle; sin pantalla dedicada | V602ContractShapeTest | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Pantalla de detalle si se requiere |
+| E030 | PATCH `/movements/{movementId}` | Sin UI de edición de movimientos | — | FinancialRepositoryImpl.updateMovement | DESCONECTADO: repositorio listo; no existe formulario de edición (no se inventó UI) | V602ContractShapeTest | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Formulario de edición de movimiento |
+| E031 | DELETE `/movements/{movementId}` | Movimientos > Eliminar | MovementsListViewModel | FinancialRepositoryImpl.deleteMovementOleada2 | CORREGIDO: confirma, bloquea doble envío, refresca resumen/analítica | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E032 | GET `/recurring-payments` | Pagos recurrentes | RecurringPaymentsViewModel | FinancialRepositoryImpl.getRecurringPaymentsOleada2 | CONECTADO | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E033 | POST `/recurring-payments` | Pagos recurrentes > Nuevo | RecurringPaymentsViewModel | FinancialRepositoryImpl.createRecurringPaymentOleada2 | CORREGIDO: validación previa, clave idempotente, no cierra hasta éxito | HttpIntegrationFlowsTest.crearPagoRecurrenteValidaFecha...; E033 tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E034 | GET `/recurring-payments/{recurringPaymentId}` | Interno (ETag de edición) | RecurringPaymentsViewModel | FinancialRepositoryImpl.getRecurringPaymentDetail | INTERNO (NO_REQUIERE_UI) | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E035 | PATCH `/recurring-payments/{recurringPaymentId}` | Pagos recurrentes > Editar | RecurringPaymentsViewModel | FinancialRepositoryImpl.updateRecurringPaymentOleada2 | CORREGIDO: If-Match, monto exacto, no cierra hasta éxito | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E036 | DELETE `/recurring-payments/{recurringPaymentId}` | Pagos recurrentes > Desactivar | RecurringPaymentsViewModel | FinancialRepositoryImpl.deleteRecurringPaymentOleada2 | CORREGIDO: confirmación, sin doble envío | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E037 | POST `/recurring-payments/{recurringPaymentId}/payments` | Pagos recurrentes > Registrar pago | RecurringPaymentsViewModel | FinancialRepositoryImpl.recordRecurringPaymentPaymentOleada3 | CORREGIDO: antes creaba un movimiento con E028 (categoría 'otros') y no avanzaba el vencimiento; ahora usa E037 con Idempotency-Key | HttpIntegrationFlowsTest.registrarPagoRecurrenteUsaE037... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E038 | GET `/goals` | Metas | GoalsViewModel | FinancialRepositoryImpl.getGoalsOleada2 | CONECTADO | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E039 | POST `/goals` | Metas > Nueva | GoalsViewModel | FinancialRepositoryImpl.createGoalOleada2 | CORREGIDO: ya no sustituye fechas inválidas; valida fecha futura y decimales exactos | HttpIntegrationFlowsTest.crearMetaEnviaDecimalesExactos... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E040 | GET `/goals/{goalId}` | Interno (refresco tras aportar) | GoalsViewModel | FinancialRepositoryImpl.getGoalDetail | INTERNO (NO_REQUIERE_UI) | V606/GoalsViewModel tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E041 | PATCH `/goals/{goalId}` | Metas > Editar | GoalsViewModel | FinancialRepositoryImpl.updateGoal | CORREGIDO: antes sin UI; ahora formulario con If-Match | HttpIntegrationFlowsTest (VM) | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba HTTP dedicada de PATCH |
+| E042 | DELETE `/goals/{goalId}` | Metas > Eliminar | GoalsViewModel | FinancialRepositoryImpl.deleteGoalOleada3 | CORREGIDO: antes sin UI; ahora con confirmación | — | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba HTTP dedicada de DELETE |
+| E043 | POST `/goal-contributions/preview` | Metas > Aportar (vista previa) | GoalsViewModel | FinancialRepositoryImpl.previewGoalContribution | CONECTADO (confirmación explícita posterior) | GoalsViewModel / V606 | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E044 | POST `/goal-contributions` | Metas > Aportar (confirmar) | GoalsViewModel | FinancialRepositoryImpl.createGoalContribution | CONECTADO (Idempotency-Key persistente; celebración solo tras éxito) | GoalsViewModel / V606 | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E045 | GET `/goal-contributions` | Metas > Historial de aportaciones | GoalsViewModel | FinancialRepositoryImpl.getGoalContributions | CORREGIDO: antes sin UI | HttpIntegrationFlowsTest.revertirAportacion... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E046 | GET `/goal-contributions/{contributionId}` | Reservado (detalle de aportación) | — | FinancialRepositoryImpl.getGoalContributionDetail | NO_REQUIERE_UI: el historial lista el detalle | V602ContractShapeTest | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E047 | POST `/goal-contributions/{contributionId}/reverse` | Metas > Historial > Revertir | GoalsViewModel | FinancialRepositoryImpl.reverseGoalContribution | CORREGIDO: antes sin UI; motivo + Idempotency-Key | HttpIntegrationFlowsTest.revertirAportacionEnviaMotivoEIdempotency | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E048 | GET `/budgets` | Presupuestos | BudgetsViewModel | FinancialRepositoryImpl.getBudgets | CORREGIDO: periodo dinámico (antes '2026-11'), paginación completa, ETag real sin valor inventado | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E049 | PUT `/budgets` | Presupuestos > Guardar/Borrar | BudgetsViewModel | FinancialRepositoryImpl.replaceBudgets | CORREGIDO: ya no simula éxito ante errores ni usa ETag fabricado; PUT del conjunto completo | HttpIntegrationFlowsTest.presupuestoReemplaza...; presupuestoSinEtag...; presupuestoFallido... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E050 | GET `/budgets/usage` | Presupuestos (consumo) | BudgetsViewModel | FinancialRepositoryImpl.getBudgetUsage | CORREGIDO: solo uso real del servidor (antes mezclaba sumas locales de 100 movimientos) | HttpIntegrationFlowsTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E051 | GET `/dashboard` | Interno (refresco tras movimientos) | MovementsListViewModel | FinancialRepositoryImpl.getDashboard | INTERNO (NO_REQUIERE_UI) | V607 | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E052 | GET `/analytics/insights` | Analítica | AnalyticsViewModel | FinancialRepositoryImpl.getInsights | CORREGIDO: se eliminaron categorías y 'recomendaciones IA' fabricadas localmente; estados error/sin datos diferenciados | AnalyticsViewModel (sin prueba HTTP) | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba HTTP de analítica |
+| E053 | GET `/analytics/categories` | Analítica | AnalyticsViewModel | FinancialRepositoryImpl.getCategoryAnalytics | CORREGIDO: se eliminaron categorías y 'recomendaciones IA' fabricadas localmente; estados error/sin datos diferenciados | AnalyticsViewModel (sin prueba HTTP) | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba HTTP de analítica |
+| E054 | GET `/analytics/spending-patterns` | Analítica | AnalyticsViewModel | FinancialRepositoryImpl.getSpendingPatterns | CORREGIDO: se eliminaron categorías y 'recomendaciones IA' fabricadas localmente; estados error/sin datos diferenciados | AnalyticsViewModel (sin prueba HTTP) | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba HTTP de analítica |
+| E055 | GET `/analytics/recommendations` | Analítica | AnalyticsViewModel | FinancialRepositoryImpl.getRecommendations | CORREGIDO: se eliminaron categorías y 'recomendaciones IA' fabricadas localmente; estados error/sin datos diferenciados | AnalyticsViewModel (sin prueba HTTP) | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba HTTP de analítica |
+| E056 | GET `/analytics/savings-streak` | Resumen / Analítica (racha) | FinancialSummaryViewModel/AnalyticsViewModel | FinancialRepositoryImpl.getSavingsStreak | CONECTADO | streak tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E057 | GET `/notification-preferences` | Notificaciones > Preferencias | NotificationsViewModel | FinancialRepositoryImpl.getNotificationPreferences | CORREGIDO: antes sin UI | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E058 | PUT `/notification-preferences` | Notificaciones > Preferencias | NotificationsViewModel | FinancialRepositoryImpl.updateNotificationPreferences | CORREGIDO: antes sin UI (If-Match) | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E059 | POST `/devices/push-tokens` | Automático (token FCM al conceder permiso) | MainAppShell.registerPushToken / PushTokenRegistrar | FinancialRepositoryImpl.registerPushToken | INTERNO (NO_REQUIERE_UI) | V602/Notifications tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E060 | DELETE `/devices/push-tokens/{deviceRegistrationId}` | Automático (al cerrar sesión) | AuthRepositoryImpl.revokePushToken | FinancialRepositoryImpl.deletePushToken | INTERNO (NO_REQUIERE_UI) | V605LogoutLifecycleTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E061 | GET `/notifications` | Notificaciones | NotificationsViewModel | FinancialRepositoryImpl.getNotifications | CONECTADO (ahora muestra error con reintento) | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E062 | PATCH `/notifications/{notificationId}/read` | Notificaciones > Marcar leída | NotificationsViewModel | FinancialRepositoryImpl.markNotificationRead | CONECTADO | Notifications tests | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E063 | POST `/notifications/read-all` | Notificaciones > Marcar todas | NotificationsViewModel | FinancialRepositoryImpl.markAllNotificationsReadAccepted | CONECTADO (HTTP 202 aceptado) | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E064 | GET `/reminders` | Recordatorios | RemindersViewModel | FinancialRepositoryImpl.getReminders | CONECTADO | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E065 | POST `/reminders` | Recordatorios > Nuevo | RemindersViewModel | FinancialRepositoryImpl.createReminder | CORREGIDO: fecha dinámica, zona horaria del dispositivo, clave idempotente, no cierra hasta éxito | HttpIntegrationFlowsTest.recordatorioNoCierraFormulario... | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(HTTP) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E066 | PATCH `/reminders/{reminderId}` | Recordatorios > Activar/Desactivar | RemindersViewModel | FinancialRepositoryImpl.updateReminder | CORREGIDO: antes sin UI (If-Match) | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E067 | DELETE `/reminders/{reminderId}` | Recordatorios > Eliminar | RemindersViewModel | FinancialRepositoryImpl.deleteReminder | CONECTADO | — | PASS_CONTRATO | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba dedicada de DELETE |
+| E068 | GET `/users/me/preferences` | Perfil > Preferencias | ProfileViewModel | FinancialRepositoryImpl.getPreferences | CONECTADO | PreferencesAndSummaryRegressionTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E069 | PATCH `/users/me/preferences` | Perfil > Guardar preferencias | ProfileViewModel | FinancialRepositoryImpl.updatePreferences | CONECTADO | V602UiPropagationTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E070 | GET `/help/faq` | Ayuda > FAQ | HelpEducationViewModel | FinancialRepositoryImpl.getFaq | CONECTADO | HelpContentHttpContractTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E071 | GET `/education/tips` | Ayuda > Consejos | HelpEducationViewModel | FinancialRepositoryImpl.getEducationTips | CONECTADO | HelpContentHttpContractTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E072 | GET `/health/live` | Sin UI (decisión 432: la UI no expone sondas) | — | FinancialRepositoryImpl.getHealthLive | NO_REQUIERE_UI: diagnóstico interno | HealthDiagnosticsContractTest | PASS_CONTRATO + PASS_PRODUCTIVO (GET público, HTTP 200) | PASS_PRODUCTIVO | — |
+| E073 | GET `/health/ready` | Sin UI (decisión 432) | — | FinancialRepositoryImpl.getHealthReady | NO_REQUIERE_UI: diagnóstico interno | HealthDiagnosticsContractTest | PASS_CONTRATO + PASS_PRODUCTIVO (GET público, HTTP 200) | PASS_PRODUCTIVO | — |
+| E074 | GET `/demo/bootstrap` | Ajustes > Demo (entorno) | SettingsViewModel | FinancialRepositoryImpl.getDemoBootstrap | CONECTADO (no es login invitado ni fuente de datos) | DemoModeGateContractTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
+| E075 | POST `/voice/parse` | Asistente de voz (solo texto) | VoiceAssistantDialog / RegisterMovementViewModel | FinancialRepositoryImpl.parseVoice | CONECTADO (borrador editable + confirmación humana; sin audio) | V607VoiceMovementFlowTest | PASS_CONTRATO + PASS_INTEGRACION_LOCAL(VM) | PENDIENTE_PRUEBA_PRODUCTIVA | Prueba productiva con cuenta de pruebas |
 
 ## Pendientes transversales
 - Ratificación de Backend Go de catálogo canónico, códigos de error y formatos de `details`/`traceId`.
-- E029, E030 y E034 tienen método Retrofit y repository local, pero no pantalla dedicada verificada; no se inventó UI.
+- E030 (editar movimiento) sigue sin formulario; E029/E046 y E021/E023 no tienen consumo de UI propio (ver filas).
+- Defecto de contrato de producto: los presupuestos con nombre libre (alias) no existen en el contrato (categoryId debe ser del catálogo E022); se retiró el alias para no simular éxito. Requiere decisión de producto/backend si se desea conservar.
 - Ninguna fila implica prueba contra entorno real ni aceptación de publicación.

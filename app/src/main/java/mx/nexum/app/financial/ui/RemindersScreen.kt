@@ -53,6 +53,7 @@ import compose.icons.tablericons.BellOff
 import compose.icons.tablericons.Plus
 import compose.icons.tablericons.Trash
 import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumCloseOnSuccess
 import mx.nexum.app.core.ui.NexumEmptyState
 import mx.nexum.app.core.ui.NexumErrorState
 import mx.nexum.app.core.ui.NexumIconBadge
@@ -117,6 +118,18 @@ fun RemindersScreen(
                     items(state.reminders, key = { it.id }) { reminder ->
                         ReminderCard(
                             reminder = reminder,
+                            busy = state.isSubmitting,
+                            onToggleActive = {
+                                onIntent(
+                                    RemindersIntent.EditReminder(
+                                        reminderId = reminder.id,
+                                        version = reminder.version,
+                                        title = reminder.title,
+                                        dueAt = reminder.dueAt,
+                                        active = !reminder.active
+                                    )
+                                )
+                            },
                             onDelete = { onIntent(RemindersIntent.DeleteReminder(reminder.id)) }
                         )
                     }
@@ -135,8 +148,12 @@ fun RemindersScreen(
             Icon(TablerIcons.Plus, contentDescription = "Nuevo Recordatorio")
         }
         if (showAddDialog) {
+            NexumCloseOnSuccess(state.successCount) {
+                showAddDialog = false
+                titleInput = ""
+            }
             AlertDialog(
-                onDismissRequest = { showAddDialog = false },
+                onDismissRequest = { if (!state.isSubmitting) showAddDialog = false },
                 title = { Text("Nuevo Recordatorio", fontWeight = FontWeight.Bold) },
                 text = {
                     Column(
@@ -159,22 +176,26 @@ fun RemindersScreen(
                             supportingText = { if (!dateValid) Text("Usa el formato AAAA-MM-DD") },
                             modifier = Modifier.fillMaxWidth()
                         )
+                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = titleInput.isNotBlank() && dateValid && !state.isLoading,
+                        enabled = titleInput.isNotBlank() && dateValid && !state.isSubmitting,
                         onClick = {
-                            onIntent(RemindersIntent.CreateReminder(titleInput.trim(), dueDateInput.trim() + "T12:00:00Z"))
-                            showAddDialog = false
-                            titleInput = ""
+                            val dueAt = java.time.LocalDate.parse(dueDateInput.trim())
+                                .atTime(9, 0)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .toInstant()
+                                .toString()
+                            onIntent(RemindersIntent.CreateReminder(titleInput.trim(), dueAt))
                         }
                     ) {
-                        Text("Crear Recordatorio")
+                        Text(if (state.isSubmitting) "Guardando…" else "Crear Recordatorio")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showAddDialog = false }) {
+                    TextButton(enabled = !state.isSubmitting, onClick = { showAddDialog = false }) {
                         Text("Cancelar")
                     }
                 }
@@ -186,6 +207,8 @@ fun RemindersScreen(
 @Composable
 private fun ReminderCard(
     reminder: ReminderDto,
+    busy: Boolean,
+    onToggleActive: () -> Unit,
     onDelete: () -> Unit
 ) {
     NexumCard {
@@ -219,7 +242,12 @@ private fun ReminderCard(
                     )
                 }
             }
-            IconButton(onClick = onDelete) {
+            androidx.compose.material3.Switch(
+                checked = reminder.active,
+                onCheckedChange = { onToggleActive() },
+                enabled = !busy
+            )
+            IconButton(enabled = !busy, onClick = onDelete) {
                 Icon(TablerIcons.Trash, contentDescription = "Eliminar recordatorio ${reminder.title}", tint = MaterialTheme.colorScheme.error)
             }
         }

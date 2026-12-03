@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import mx.nexum.app.financial.data.dto.CategoryAnalyticDto
 import mx.nexum.app.financial.data.dto.RecommendationDto
+import mx.nexum.app.core.ui.NexumErrorState
 import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.ui.theme.NexumTheme
 
@@ -112,8 +113,17 @@ fun AnalyticsScreen(
             }
             Spacer(modifier = Modifier.height(16.dp))
 
+            state.errorMessage?.let { err ->
+                NexumErrorState(
+                    message = err,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    onRetry = { onIntent(AnalyticsIntent.LoadAnalytics) }
+                )
+            }
             if (state.isLoading) {
-                NexumLoading(label = "Calculando analítica…")
+                NexumLoading(label = "Cargando analítica…")
+            } else if (state.errorMessage != null && state.categories.isEmpty() && state.recommendations.isEmpty()) {
+                // El error ya se muestra arriba; no se pintan ceros ni datos inventados.
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -140,7 +150,7 @@ fun AnalyticsScreen(
                     if (state.categories.isEmpty()) {
                         item {
                             Text(
-                                text = "Sin suficientes egresos registrados para este periodo.",
+                                text = "Sin egresos registrados en este periodo.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -169,7 +179,7 @@ fun AnalyticsScreen(
                                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
                             ) {
                                 Text(
-                                    text = "El modelo de IA requiere más movimientos financieros para generar recomendaciones personalizadas.",
+                                    text = if (state.hasEnoughData) "No hay recomendaciones disponibles para este periodo." else "Aún no hay suficiente historial para generar recomendaciones personalizadas.",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     modifier = Modifier.padding(16.dp)

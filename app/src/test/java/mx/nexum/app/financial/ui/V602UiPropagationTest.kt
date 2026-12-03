@@ -191,7 +191,8 @@ class V602UiPropagationTest {
         assertEquals(listOf("food", "transport", "health"), capturedBudgets.map { it.categoryId })
         assertEquals("150.00", capturedBudgets.first { it.categoryId == "food" }.limitAmount)
         assertEquals("\"b2026-11-3\"", capturedEtag)
-        assertTrue(periods.isNotEmpty() && periods.all { it == "2026-11" })
+        val currentPeriod = java.time.YearMonth.now().toString()
+        assertTrue(periods.isNotEmpty() && periods.all { it == currentPeriod })
         assertEquals("cursor-2", cursors.firstOrNull { it != null })
         assertFalse(viewModel.uiState.value.etag.isNullOrBlank())
     }

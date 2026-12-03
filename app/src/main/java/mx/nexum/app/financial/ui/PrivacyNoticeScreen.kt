@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.Arrangement
 import compose.icons.TablerIcons
 import compose.icons.tablericons.ShieldCheck
 import mx.nexum.app.core.ui.NexumCard
+import mx.nexum.app.core.ui.NexumErrorState
 import mx.nexum.app.core.ui.NexumIconBadge
 import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.core.ui.NexumNotice
@@ -77,8 +78,13 @@ fun PrivacyNoticeScreen(
 
             if (state.isLoading && state.notice == null) {
                 NexumLoading(label = "Cargando aviso…")
+            } else if (state.notice == null) {
+                NexumErrorState(
+                    message = state.errorMessage ?: "No fue posible cargar el aviso de privacidad vigente.",
+                    onRetry = { onIntent(PrivacyNoticeIntent.LoadData) }
+                )
             } else {
-                val notice = state.notice ?: PrivacyNoticeDto("v1.0", "Aviso de Privacidad y Términos", "Tus datos financieros están protegidos bajo estrictos estándares de encriptación y cumplimiento normativo.", "2026-11-01")
+                val notice = state.notice
 
                 NexumCard {
                     Column(

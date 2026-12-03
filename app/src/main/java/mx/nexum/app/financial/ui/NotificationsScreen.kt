@@ -39,6 +39,7 @@ import compose.icons.tablericons.BellOff
 import compose.icons.tablericons.Check
 import mx.nexum.app.core.ui.NexumCard
 import mx.nexum.app.core.ui.NexumEmptyState
+import mx.nexum.app.core.ui.NexumErrorState
 import mx.nexum.app.core.ui.NexumIconBadge
 import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.ui.theme.NexumTheme
@@ -84,9 +85,20 @@ fun NotificationsScreen(
             }
             Spacer(modifier = Modifier.height(12.dp))
 
+            state.errorMessage?.let { err ->
+                NexumErrorState(
+                    message = err,
+                    modifier = Modifier.padding(bottom = 12.dp),
+                    onRetry = { onIntent(NotificationsIntent.LoadNotifications) }
+                )
+            }
             if (state.isLoading) {
                 NexumLoading(label = "Cargando notificaciones…")
             } else if (state.notifications.isEmpty()) {
+                state.preferences?.let { prefs ->
+                    NotificationPreferencesCard(state, prefs, onIntent)
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 NexumEmptyState(
                     icon = TablerIcons.BellOff,
                     title = "Todo al día",
@@ -98,6 +110,9 @@ fun NotificationsScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
+                    state.preferences?.let { prefs ->
+                        item(key = "preferences") { NotificationPreferencesCard(state, prefs, onIntent) }
+                    }
                     items(state.notifications, key = { it.id }) { notification ->
                         NotificationCard(
                             notification = notification,
@@ -107,6 +122,52 @@ fun NotificationsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NotificationPreferencesCard(
+    state: NotificationsUiState,
+    prefs: mx.nexum.app.financial.data.dto.NotificationPreferencesDto,
+    onIntent: (NotificationsIntent) -> Unit
+) {
+    fun update(
+        push: Boolean = prefs.pushEnabled,
+        email: Boolean = prefs.emailEnabled,
+        reminders: Boolean = prefs.reminderEnabled,
+        budget: Boolean = prefs.budgetAlerts,
+        goals: Boolean = prefs.goalUpdates
+    ) = onIntent(
+        NotificationsIntent.UpdatePreferences(
+            pushEnabled = push,
+            emailEnabled = email,
+            reminderEnabled = reminders,
+            budgetAlerts = budget,
+            goalUpdates = goals
+        )
+    )
+    NexumCard {
+        Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Preferencias de notificación", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            PreferenceSwitch("Notificaciones push", prefs.pushEnabled, !state.isLoading) { update(push = it) }
+            PreferenceSwitch("Correo electrónico", prefs.emailEnabled, !state.isLoading) { update(email = it) }
+            PreferenceSwitch("Recordatorios", prefs.reminderEnabled, !state.isLoading) { update(reminders = it) }
+            PreferenceSwitch("Alertas de presupuesto", prefs.budgetAlerts, !state.isLoading) { update(budget = it) }
+            PreferenceSwitch("Avances de metas", prefs.goalUpdates, !state.isLoading) { update(goals = it) }
+            state.conflictMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        }
+    }
+}
+
+@Composable
+private fun PreferenceSwitch(label: String, checked: Boolean, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        androidx.compose.material3.Switch(checked = checked, onCheckedChange = onChange, enabled = enabled)
     }
 }
 

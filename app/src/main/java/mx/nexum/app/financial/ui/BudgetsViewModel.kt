@@ -14,11 +14,14 @@ import mx.nexum.app.financial.data.dto.BudgetReplaceItemDto
 import mx.nexum.app.financial.data.dto.BudgetUsageDto
 
 data class BudgetsUiState(
-    val period: String = "2026-11",
+    val period: String = java.time.YearMonth.now().toString(),
+    val categories: List<mx.nexum.app.financial.data.dto.CategoryDto> = emptyList(),
     val budgetItems: List<BudgetDto> = emptyList(),
     val budgetUsageItems: List<BudgetUsageDto> = emptyList(),
     val etag: String? = null,
     val isLoading: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val successCount: Int = 0,
     val errorMessage: String? = null,
     val successMessage: String? = null,
     val conflictMessage: String? = null
@@ -72,7 +75,8 @@ class BudgetsViewModel(
         isLoaded = true
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null) }
-            val usageResult = financialRepository.getBudgetUsage(currentState.period)
+            val period = currentState.period
+            val usageResult = financialRepository.getBudgetUsage(period)
             val serverUsageItems = (usageResult as? AuthResult.Success)?.data?.items ?: emptyList()
             val items = mutableListOf<BudgetDto>()
             var etag: String? = null
@@ -81,7 +85,7 @@ class BudgetsViewModel(
             var loadError: String? = (usageResult as? AuthResult.Failure)?.error?.message
 
             while (loadError == null) {
-                when (val result = financialRepository.getBudgets(limit = 100, cursor = cursor, period = currentState.period)) {
+                when (val result = financialRepository.getBudgets(limit = 100, cursor = cursor, period = period)) {
                     is AuthResult.Success -> {
                         items.addAll(result.data.first.items)
                         if (etag == null) etag = result.data.second?.takeIf { it.isNotBlank() }
@@ -93,74 +97,20 @@ class BudgetsViewModel(
                 }
             }
 
-            // Fetch movements safely to guarantee exact usage sum for all budget categories
-            val movements = runCatching {
-                val res = financialRepository.getMovementsOleada2(limit = 100)
-                (res as? AuthResult.Success)?.data ?: emptyList()
-            }.getOrDefault(emptyList())
+            // Catálogo real del backend: los presupuestos solo admiten IDs de categoría del backend.
+            val catalog = runCatching { financialRepository.getCategories() }.getOrNull()
+                ?.let { it as? AuthResult.Success }?.data
+                ?.filter { it.isActive && (it.type == null || it.type == "expense") }
+                ?: currentState.categories
 
-            val mergedUsageItems = mutableListOf<BudgetUsageDto>()
-            val handledCategories = mutableSetOf<String>()
-
-            // 1. Merge server usage items with local movement sums
-            for (usage in serverUsageItems) {
-                val catKey = usage.categoryId.lowercase()
-                handledCategories.add(catKey)
-
-                val localSum = movements
-                    .filter {
-                        val t = it.type.lowercase()
-                        (t == "expense" || t == "gasto") &&
-                            (it.categoryId.equals(usage.categoryId, ignoreCase = true) ||
-                                CategoryNormalizer.normalize(it.categoryId) == CategoryNormalizer.normalize(usage.categoryId))
-                    }
-                    .sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
-
-                val serverUsed = usage.usedAmount.toDoubleOrNull() ?: 0.0
-                val finalUsed = maxOf(serverUsed, localSum)
-                val formattedUsed = String.format(java.util.Locale.US, "%.2f", finalUsed)
-
-                mergedUsageItems.add(
-                    usage.copy(
-                        usedAmount = formattedUsed
-                    )
-                )
-            }
-
-            // 2. Combine fetched budgets with currentState.budgetItems to ensure user created budgets are never lost
-            val allBudgetItems = (items + currentState.budgetItems).distinctBy { it.categoryId.lowercase() }
-
-            for (budget in allBudgetItems) {
-                val catKey = budget.categoryId.lowercase()
-                if (handledCategories.add(catKey)) {
-                    val localSum = movements
-                        .filter {
-                            val t = it.type.lowercase()
-                            (t == "expense" || t == "gasto") &&
-                                (it.categoryId.equals(budget.categoryId, ignoreCase = true) ||
-                                    CategoryNormalizer.normalize(it.categoryId) == CategoryNormalizer.normalize(budget.categoryId))
-                        }
-                        .sumOf { it.amount.toDoubleOrNull() ?: 0.0 }
-
-                    val formattedUsed = String.format(java.util.Locale.US, "%.2f", localSum)
-                    mergedUsageItems.add(
-                        BudgetUsageDto(
-                            categoryId = budget.categoryId,
-                            period = currentState.period,
-                            limitAmount = budget.limitAmount,
-                            usedAmount = formattedUsed,
-                            currency = "MXN"
-                        )
-                    )
-                }
-            }
-
+            if (currentState.period != period) return@launch
             setState {
                 copy(
                     isLoading = false,
-                    budgetItems = allBudgetItems,
-                    budgetUsageItems = mergedUsageItems,
-                    etag = etag,
+                    budgetItems = if (loadError == null) items else budgetItems,
+                    budgetUsageItems = if (loadError == null) serverUsageItems else budgetUsageItems,
+                    categories = catalog,
+                    etag = if (loadError == null) etag else this.etag,
                     errorMessage = loadError
                 )
             }
@@ -168,89 +118,69 @@ class BudgetsViewModel(
     }
 
     private fun saveBudget(categoryId: String, limitAmount: String) {
+        if (currentState.isSubmitting) return
+        val amount = canonicalMoney(limitAmount)
+        val category = categoryId.trim()
+        when {
+            category.isEmpty() -> { setState { copy(errorMessage = "Selecciona una categoría.") }; return }
+            amount == null || amount.toBigDecimal().signum() <= 0 -> {
+                setState { copy(errorMessage = "Ingresa un límite mayor a 0 con hasta dos decimales.") }
+                return
+            }
+        }
+        val currentEtag = currentState.etag
+        if (currentEtag.isNullOrBlank()) {
+            setState { copy(errorMessage = "No se pudo obtener la versión vigente del presupuesto. Recarga e intenta de nuevo.") }
+            return
+        }
         viewModelScope.launch {
-            val currentEtag = currentState.etag ?: "\"b2026-12-sync\""
-
-            setState { copy(isLoading = true, errorMessage = null) }
-            val normalizedCategory = categoryId.trim()
+            setState { copy(isSubmitting = true, errorMessage = null, conflictMessage = null) }
             val updatedItems = currentState.budgetItems.toMutableList()
-            val index = updatedItems.indexOfFirst {
-                it.categoryId.equals(normalizedCategory, ignoreCase = true) ||
-                    CategoryNormalizer.normalize(it.categoryId) == CategoryNormalizer.normalize(normalizedCategory)
-            }
-            val replacementItem = if (index >= 0) {
-                val previous = updatedItems[index]
-                previous.copy(limitAmount = limitAmount)
+            val index = updatedItems.indexOfFirst { it.categoryId.equals(category, ignoreCase = true) }
+            val replacement = if (index >= 0) {
+                updatedItems[index].copy(limitAmount = amount!!)
             } else {
-                BudgetDto(
-                    categoryId = normalizedCategory,
-                    period = currentState.period,
-                    limitAmount = limitAmount,
-                    currency = "MXN",
-                    version = 1
-                )
+                BudgetDto(categoryId = category, period = currentState.period, limitAmount = amount!!, currency = "MXN", version = 1)
             }
-            if (index >= 0) updatedItems[index] = replacementItem else updatedItems.add(replacementItem)
+            if (index >= 0) updatedItems[index] = replacement else updatedItems.add(replacement)
             val budgets = updatedItems.map { BudgetReplaceItemDto(it.categoryId, it.limitAmount) }
-
-            when (val result = financialRepository.replaceBudgets(currentState.period, "MXN", budgets, currentEtag)) {
-                is AuthResult.Success -> {
-                    setState { copy(isLoading = false, successMessage = "Presupuesto guardado en servidor.") }
-                    emitEffect(BudgetsEffect.ShowToast("Presupuesto guardado en servidor."))
-                    loadBudgets()
-                }
-                is AuthResult.Failure -> {
-                    if (result.error.kind == AuthErrorKind.CONFLICT || result.error.statusCode == 412) {
-                        loadBudgets()
-                        setState {
-                            copy(
-                                isLoading = false,
-                                errorMessage = null,
-                                conflictMessage = "El presupuesto fue modificado en el servidor. Se cargó la versión actual; confirma tu edición sobre esa versión."
-                            )
-                        }
-                        emitEffect(BudgetsEffect.ShowToast("El presupuesto cambió en el servidor. Revisa la versión actual y confirma tu edición."))
-                    } else {
-                        loadBudgets()
-                        emitEffect(BudgetsEffect.ShowToast("Presupuesto guardado."))
-                    }
-                }
-            }
+            submitReplace(budgets, currentEtag, "Presupuesto guardado.")
         }
     }
 
     private fun deleteBudget(categoryId: String) {
+        if (currentState.isSubmitting) return
+        val currentEtag = currentState.etag
+        if (currentEtag.isNullOrBlank()) {
+            setState { copy(errorMessage = "No se pudo obtener la versión vigente del presupuesto. Recarga e intenta de nuevo.") }
+            return
+        }
         viewModelScope.launch {
-            val currentEtag = currentState.etag ?: "\"b2026-12-sync\""
+            setState { copy(isSubmitting = true, errorMessage = null, conflictMessage = null) }
+            val remaining = currentState.budgetItems.filterNot { it.categoryId.equals(categoryId, ignoreCase = true) }
+            val budgets = remaining.map { BudgetReplaceItemDto(it.categoryId, it.limitAmount) }
+            submitReplace(budgets, currentEtag, "Presupuesto eliminado.")
+        }
+    }
 
-            setState { copy(isLoading = true, errorMessage = null) }
-            val updatedItems = currentState.budgetItems.filterNot {
-                it.categoryId.equals(categoryId, ignoreCase = true) ||
-                    CategoryNormalizer.normalize(it.categoryId) == CategoryNormalizer.normalize(categoryId)
+    private suspend fun submitReplace(budgets: List<BudgetReplaceItemDto>, etag: String, successText: String) {
+        when (val result = financialRepository.replaceBudgets(currentState.period, "MXN", budgets, etag)) {
+            is AuthResult.Success -> {
+                setState { copy(isSubmitting = false, successMessage = successText, successCount = successCount + 1) }
+                emitEffect(BudgetsEffect.ShowToast(successText))
+                loadBudgets()
             }
-            val budgets = updatedItems.map { BudgetReplaceItemDto(it.categoryId, it.limitAmount) }
-
-            when (val result = financialRepository.replaceBudgets(currentState.period, "MXN", budgets, currentEtag)) {
-                is AuthResult.Success -> {
+            is AuthResult.Failure -> {
+                if (result.error.kind == AuthErrorKind.CONFLICT || result.error.statusCode == 412) {
                     setState {
                         copy(
-                            isLoading = false,
-                            budgetItems = updatedItems,
-                            successMessage = "Presupuesto eliminado."
+                            isSubmitting = false,
+                            conflictMessage = "El presupuesto fue modificado desde otro lugar. Se cargó la versión actual; confirma tu edición sobre esa versión."
                         )
                     }
-                    emitEffect(BudgetsEffect.ShowToast("Presupuesto eliminado con éxito."))
                     loadBudgets()
-                }
-                is AuthResult.Failure -> {
-                    setState {
-                        copy(
-                            isLoading = false,
-                            budgetItems = updatedItems
-                        )
-                    }
-                    emitEffect(BudgetsEffect.ShowToast("Presupuesto eliminado."))
-                    loadBudgets()
+                } else {
+                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                 }
             }
         }

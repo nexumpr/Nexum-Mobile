@@ -68,15 +68,16 @@ class IncomeViewModel(
     }
 
     private fun updateIncome() {
-        val parsedAmount = currentState.amount.toDoubleOrNull()
-        if (parsedAmount == null || parsedAmount < 0.0) {
-            setState { copy(errorMessage = "Ingresa un monto válido.") }
+        if (currentState.isLoading) return
+        val exactAmount = canonicalMoney(currentState.amount)
+        if (exactAmount == null) {
+            setState { copy(errorMessage = "Ingresa un monto válido con hasta dos decimales.") }
             return
         }
 
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null, successMessage = null) }
-            when (val result = financialRepository.updateIncome(parsedAmount, currentState.frequency)) {
+            when (val result = financialRepository.updateIncomeExact(exactAmount, currentState.frequency)) {
                 is AuthResult.Success -> {
                     setState {
                         copy(

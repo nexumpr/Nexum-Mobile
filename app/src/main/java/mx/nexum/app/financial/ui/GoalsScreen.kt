@@ -2,6 +2,8 @@ package mx.nexum.app.financial.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -49,6 +51,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import compose.icons.TablerIcons
+import compose.icons.tablericons.Trash
+import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Plus
 import compose.icons.tablericons.Target
 import mx.nexum.app.core.ui.NexumEmptyState
@@ -57,6 +61,7 @@ import mx.nexum.app.core.ui.NexumHeroCard
 import mx.nexum.app.core.ui.NexumIconBadge
 import mx.nexum.app.core.ui.NexumLoading
 import mx.nexum.app.core.ui.NexumPill
+import mx.nexum.app.core.ui.NexumCloseOnSuccess
 import mx.nexum.app.core.ui.NexumProgressBar
 import mx.nexum.app.core.ui.formatMoney
 import mx.nexum.app.ui.theme.NexumTheme
@@ -73,6 +78,10 @@ fun GoalsScreen(
     var targetInput by remember { mutableStateOf("") }
     var initialSavedInput by remember { mutableStateOf("") }
     var targetDateInput by remember { mutableStateOf(java.time.LocalDate.now().plusYears(1).toString()) }
+    var editingGoal by remember { mutableStateOf<GoalOleada2Dto?>(null) }
+    var deletingGoal by remember { mutableStateOf<GoalOleada2Dto?>(null) }
+    var reversing by remember { mutableStateOf<mx.nexum.app.financial.data.dto.ContributionDto?>(null) }
+    var reasonInput by remember { mutableStateOf("") }
 
     Box(
         modifier = modifier
@@ -96,8 +105,13 @@ fun GoalsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
-            TextButton(onClick = { onIntent(GoalsIntent.OpenContributionDialog(null)) }) {
-                Text("Aportar a varias metas")
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onIntent(GoalsIntent.OpenContributionDialog(null)) }) {
+                    Text("Aportar a varias metas")
+                }
+                TextButton(onClick = { onIntent(GoalsIntent.OpenHistory) }) {
+                    Text("Historial de aportaciones")
+                }
             }
 
             state.errorMessage?.let { err ->
@@ -126,7 +140,9 @@ fun GoalsScreen(
                     items(state.goals, key = { it.id }) { goal ->
                         GoalCard(
                             goal = goal,
-                            onContribute = { goalId -> onIntent(GoalsIntent.OpenContributionDialog(goalId)) }
+                            onContribute = { goalId -> onIntent(GoalsIntent.OpenContributionDialog(goalId)) },
+                            onEdit = { editingGoal = goal },
+                            onDelete = { deletingGoal = goal }
                         )
                     }
                 }
@@ -147,11 +163,18 @@ fun GoalsScreen(
         }
 
         if (showAddDialog) {
+            NexumCloseOnSuccess(state.successCount) {
+                showAddDialog = false
+                nameInput = ""
+                targetInput = ""
+                initialSavedInput = ""
+                targetDateInput = java.time.LocalDate.now().plusYears(1).toString()
+            }
             AlertDialog(
-                onDismissRequest = { showAddDialog = false },
+                onDismissRequest = { if (!state.isCreating) showAddDialog = false },
                 title = { Text("Nueva Meta de Ahorro", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
                         OutlinedTextField(
                             value = nameInput,
                             onValueChange = { nameInput = it },
@@ -182,30 +205,133 @@ fun GoalsScreen(
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth()
                         )
+                        state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
+                        enabled = !state.isCreating && nameInput.isNotBlank() && targetInput.isNotBlank(),
                         onClick = {
-                            if (nameInput.isNotBlank() && targetInput.isNotBlank()) {
-                                val safeDate = runCatching { java.time.LocalDate.parse(targetDateInput.trim()).toString() }
-                                    .getOrElse { java.time.LocalDate.now().plusYears(1).toString() }
-                                onIntent(GoalsIntent.CreateGoal(nameInput.trim(), targetInput.trim(), initialSavedInput.trim(), safeDate))
-                            }
-                            showAddDialog = false
-                            nameInput = ""
-                            targetInput = ""
-                            initialSavedInput = ""
+                            onIntent(GoalsIntent.CreateGoal(nameInput.trim(), targetInput.trim(), initialSavedInput.trim(), targetDateInput.trim()))
                         }
                     ) {
-                        Text("Crear en Servidor")
+                        Text(if (state.isCreating) "Creando…" else "Crear meta")
                     }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showAddDialog = false }) {
+                    TextButton(enabled = !state.isCreating, onClick = { showAddDialog = false }) {
                         Text("Cancelar")
                     }
                 }
+            )
+        }
+
+        editingGoal?.let { goal ->
+            var editName by remember(goal.id) { mutableStateOf(goal.name) }
+            var editTarget by remember(goal.id) { mutableStateOf(goal.targetAmount) }
+            var editDate by remember(goal.id) { mutableStateOf(goal.targetDate.take(10)) }
+            NexumCloseOnSuccess(state.successCount) { editingGoal = null }
+            AlertDialog(
+                onDismissRequest = { if (!state.isSubmitting) editingGoal = null },
+                title = { Text("Editar meta", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        OutlinedTextField(value = editName, onValueChange = { editName = it }, label = { Text("Nombre de la meta") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        OutlinedTextField(
+                            value = editTarget,
+                            onValueChange = { editTarget = it },
+                            label = { Text("Monto objetivo") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        OutlinedTextField(value = editDate, onValueChange = { editDate = it }, label = { Text("Fecha objetivo (AAAA-MM-DD)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !state.isSubmitting && editName.isNotBlank() && editTarget.isNotBlank(),
+                        onClick = { onIntent(GoalsIntent.EditGoal(goal.id, editName, editTarget, editDate)) }
+                    ) { Text(if (state.isSubmitting) "Guardando…" else "Guardar cambios") }
+                },
+                dismissButton = { TextButton(enabled = !state.isSubmitting, onClick = { editingGoal = null }) { Text("Cancelar") } }
+            )
+        }
+
+        deletingGoal?.let { goal ->
+            NexumCloseOnSuccess(state.successCount) { deletingGoal = null }
+            AlertDialog(
+                onDismissRequest = { if (!state.isSubmitting) deletingGoal = null },
+                title = { Text("Eliminar meta", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("¿Eliminar la meta «${goal.name}»? Esta acción no se puede deshacer.")
+                        state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !state.isSubmitting,
+                        colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+                        onClick = { onIntent(GoalsIntent.DeleteGoal(goal.id)) }
+                    ) { Text(if (state.isSubmitting) "Eliminando…" else "Eliminar", color = MaterialTheme.colorScheme.onError) }
+                },
+                dismissButton = { TextButton(enabled = !state.isSubmitting, onClick = { deletingGoal = null }) { Text("Cancelar") } }
+            )
+        }
+
+        if (state.showHistory) {
+            AlertDialog(
+                onDismissRequest = { if (!state.isSubmitting) onIntent(GoalsIntent.CloseHistory) },
+                title = { Text("Historial de aportaciones", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        when {
+                            state.historyLoading -> Text("Cargando…", style = MaterialTheme.typography.bodySmall)
+                            state.historyError != null -> Text(state.historyError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                            state.contributions.isEmpty() -> Text("Aún no tienes aportaciones registradas.", style = MaterialTheme.typography.bodySmall)
+                            else -> state.contributions.forEach { c ->
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(formatMoney(c.amount.toDoubleOrNull() ?: 0.0), style = MaterialTheme.typography.titleSmall)
+                                        Text(
+                                            text = c.occurredAt.take(10) + " · " + if (c.status == "reversed") "Revertida" else "Aplicada",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    if (c.status != "reversed") {
+                                        TextButton(onClick = { reversing = c; reasonInput = "" }) { Text("Revertir") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = { TextButton(onClick = { onIntent(GoalsIntent.CloseHistory) }) { Text("Cerrar") } }
+            )
+        }
+
+        reversing?.let { c ->
+            NexumCloseOnSuccess(state.successCount) { reversing = null }
+            AlertDialog(
+                onDismissRequest = { if (!state.isSubmitting) reversing = null },
+                title = { Text("Revertir aportación", fontWeight = FontWeight.Bold) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Se revertirá la aportación de ${formatMoney(c.amount.toDoubleOrNull() ?: 0.0)} y se corregirá el saldo de tus metas.")
+                        OutlinedTextField(value = reasonInput, onValueChange = { reasonInput = it }, label = { Text("Motivo") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                        state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                    }
+                },
+                confirmButton = {
+                    Button(
+                        enabled = !state.isSubmitting && reasonInput.isNotBlank(),
+                        onClick = { onIntent(GoalsIntent.ReverseContribution(c.id, reasonInput)) }
+                    ) { Text(if (state.isSubmitting) "Revirtiendo…" else "Revertir") }
+                },
+                dismissButton = { TextButton(enabled = !state.isSubmitting, onClick = { reversing = null }) { Text("Cancelar") } }
             )
         }
 
@@ -220,6 +346,7 @@ fun GoalsScreen(
                             onValueChange = { onIntent(GoalsIntent.UpdateContributionAmount(it)) },
                             label = { Text("Monto total (ej. 100.00)") },
                             singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             enabled = !state.isCommitting,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -337,7 +464,7 @@ private fun GoalsTotalCard(goals: List<GoalOleada2Dto>) {
 }
 
 @Composable
-private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit) {
+private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val saved = goal.savedAmount.toDoubleOrNull() ?: 0.0
     val target = goal.targetAmount.toDoubleOrNull() ?: 1.0
     val rawProgress = if (target > 0) (saved / target).toFloat() else 0f
@@ -399,6 +526,14 @@ private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit) {
                 Icon(TablerIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 Text("Aportar", fontWeight = FontWeight.Bold)
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                androidx.compose.material3.IconButton(onClick = onEdit) {
+                    Icon(TablerIcons.Pencil, contentDescription = "Editar meta ${goal.name}", tint = MaterialTheme.colorScheme.primary)
+                }
+                androidx.compose.material3.IconButton(onClick = onDelete) {
+                    Icon(TablerIcons.Trash, contentDescription = "Eliminar meta ${goal.name}", tint = MaterialTheme.colorScheme.error)
+                }
             }
         }
     }

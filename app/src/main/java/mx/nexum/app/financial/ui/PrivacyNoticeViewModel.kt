@@ -67,17 +67,22 @@ class PrivacyNoticeViewModel(
             val notice = (noticeResult as? AuthResult.Success)?.data
             val consents = (consentsResult as? AuthResult.Success)?.data ?: emptyList()
 
+            val noticeError = (noticeResult as? AuthResult.Failure)?.error?.message
             setState {
                 copy(
                     isLoading = false,
-                    notice = notice,
-                    consents = consents
+                    notice = notice ?: this.notice,
+                    consents = consents,
+                    errorMessage = if (notice == null && this.notice == null) {
+                        noticeError ?: "No fue posible cargar el aviso de privacidad vigente."
+                    } else null
                 )
             }
         }
     }
 
     private fun acceptConsent(noticeVersion: String) {
+        if (currentState.isLoading || currentState.notice?.version != noticeVersion) return
         viewModelScope.launch {
             setState { copy(isLoading = true, errorMessage = null) }
             when (val result = financialRepository.recordConsent(noticeVersion)) {

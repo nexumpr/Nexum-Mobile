@@ -91,6 +91,9 @@ import mx.nexum.app.auth.data.SharedTokenStorage
 import mx.nexum.app.auth.data.TokenStorage
 import mx.nexum.app.auth.data.network.NetworkModule
 import mx.nexum.app.auth.ui.ActiveSessionsScreen
+import mx.nexum.app.auth.ui.AuthEffect
+import mx.nexum.app.auth.ui.ChangePasswordScreen
+import mx.nexum.app.auth.ui.ChangePasswordViewModel
 import mx.nexum.app.auth.ui.ConfirmEmailVerificationIntent
 import mx.nexum.app.auth.ui.ConfirmEmailVerificationScreen
 import mx.nexum.app.auth.ui.ConfirmEmailVerificationViewModel
@@ -147,6 +150,7 @@ class FinancialViewModelFactory(
             modelClass.isAssignableFrom(RecurringPaymentsViewModel::class.java) -> RecurringPaymentsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(GoalsViewModel::class.java) -> GoalsViewModel(financialRepository) as T
             modelClass.isAssignableFrom(BudgetsViewModel::class.java) -> BudgetsViewModel(financialRepository) as T
+            modelClass.isAssignableFrom(IncomeViewModel::class.java) -> IncomeViewModel(financialRepository) as T
             modelClass.isAssignableFrom(ProfileViewModel::class.java) -> ProfileViewModel(financialRepository) as T
             modelClass.isAssignableFrom(PrivacyNoticeViewModel::class.java) -> PrivacyNoticeViewModel(financialRepository) as T
             modelClass.isAssignableFrom(HelpEducationViewModel::class.java) -> HelpEducationViewModel(financialRepository) as T
@@ -276,6 +280,7 @@ fun MainAppShell(
     val analyticsViewModel: AnalyticsViewModel = viewModel(factory = factory)
     val notificationsViewModel: NotificationsViewModel = viewModel(factory = factory)
     val remindersViewModel: RemindersViewModel = viewModel(factory = factory)
+    val incomeViewModel: IncomeViewModel = viewModel(factory = factory)
     val profileViewModel: ProfileViewModel = viewModel(factory = factory)
     val settingsViewModel: SettingsViewModel = viewModel(factory = factory)
     val privacyViewModel: PrivacyNoticeViewModel = viewModel(factory = factory)
@@ -298,6 +303,8 @@ fun MainAppShell(
     }
 
     val sessionsViewModel: SessionsViewModel = viewModel { SessionsViewModel(authRepository) }
+    val changePasswordViewModel: ChangePasswordViewModel = viewModel { ChangePasswordViewModel(authRepository) }
+    val changePasswordState by changePasswordViewModel.state.collectAsState()
     val emailVerificationViewModel: EmailVerificationViewModel = viewModel { EmailVerificationViewModel(authRepository, SharedTokenStorage.instance) }
     val confirmEmailVerificationViewModel: ConfirmEmailVerificationViewModel = viewModel { ConfirmEmailVerificationViewModel(authRepository, SharedTokenStorage.instance) }
 
@@ -359,6 +366,7 @@ fun MainAppShell(
     val analyticsState by analyticsViewModel.uiState.collectAsState()
     val notificationsState by notificationsViewModel.uiState.collectAsState()
     val remindersState by remindersViewModel.uiState.collectAsState()
+    val incomeState by incomeViewModel.uiState.collectAsState()
     val profileState by profileViewModel.uiState.collectAsState()
     val settingsState by settingsViewModel.uiState.collectAsState()
     val privacyState by privacyViewModel.uiState.collectAsState()
@@ -397,6 +405,31 @@ fun MainAppShell(
         }
     }
 
+    LaunchedEffect(incomeViewModel) {
+        incomeViewModel.effects.collect { effect ->
+            if (effect is IncomeEffect.ShowToast) {
+                Toast.makeText(context, effect.message, Toast.LENGTH_SHORT).show()
+                summaryViewModel.onIntent(FinancialSummaryIntent.LoadSummary)
+            }
+        }
+    }
+
+    LaunchedEffect(changePasswordViewModel) {
+        changePasswordViewModel.effects.collect { effect ->
+            when (effect) {
+                is AuthEffect.NavigateToApp -> activeOverlay = null
+                is AuthEffect.NavigateToLogin -> {
+                    activeOverlay = null
+                    streakStore.clear()
+                    exitDemo()
+                    onLogout()
+                }
+                is AuthEffect.ShowSnackbar -> Toast.makeText(context, effect.message, Toast.LENGTH_LONG).show()
+                else -> Unit
+            }
+        }
+    }
+
     LaunchedEffect(settingsViewModel) {
         settingsViewModel.effects.collect { effect ->
             when (effect) {
@@ -421,6 +454,11 @@ fun MainAppShell(
                 SettingsEffect.NavigateToExport -> {
                     profileViewModel.onIntent(ProfileIntent.OpenExport)
                     activeOverlay = "export"
+                }
+                SettingsEffect.NavigateToChangePassword -> activeOverlay = "change_password"
+                SettingsEffect.NavigateToIncome -> {
+                    incomeViewModel.onIntent(IncomeIntent.LoadIncome)
+                    activeOverlay = "income"
                 }
                 SettingsEffect.NavigateToActiveSessions -> {
                     sessionsViewModel.onIntent(SessionsIntent.LoadSessions)
@@ -601,7 +639,10 @@ fun MainAppShell(
                                     type = "expense"
                                 )
                             )
-                        }
+                        },
+                        expenseSaving = movementsState.isSaving,
+                        expenseSuccessCount = movementsState.successCount,
+                        expenseError = movementsState.errorMessage
                     )
                     MainTab.Analytics -> AnalyticsScreen(state = analyticsState, onIntent = analyticsViewModel::onIntent)
                     MainTab.Profile -> ProfileScreen(
@@ -693,6 +734,11 @@ fun MainAppShell(
                                                 sessionsViewModel.onIntent(intent)
                                             }
                                         }
+                                    )
+                                    "income" -> IncomeScreen(state = incomeState, onIntent = incomeViewModel::onIntent)
+                                    "change_password" -> ChangePasswordScreen(
+                                        state = changePasswordState,
+                                        onIntent = changePasswordViewModel::onIntent
                                     )
                                     "confirm_email" -> ConfirmEmailVerificationScreen(
                                         state = confirmEmailState,

@@ -15,6 +15,8 @@ data class RemindersUiState(
     val reminders: List<ReminderDto> = emptyList(),
     val etags: Map<String, String> = emptyMap(),
     val isLoading: Boolean = false,
+    val isSubmitting: Boolean = false,
+    val successCount: Int = 0,
     val errorMessage: String? = null,
     val conflictMessage: String? = null
 ) : UiState
@@ -68,23 +70,40 @@ class RemindersViewModel(
         }
     }
 
+    private val pendingKeys = mutableMapOf<String, String>()
+
     private fun createReminder(title: String, dueAt: String, frequency: String?) {
+        if (currentState.isSubmitting) return
+        val cleanTitle = title.trim()
+        if (cleanTitle.isEmpty() || cleanTitle.length > 120) {
+            setState { copy(errorMessage = "El título debe tener entre 1 y 120 caracteres.") }
+            return
+        }
+        if (runCatching { java.time.Instant.parse(dueAt) }.isFailure) {
+            setState { copy(errorMessage = "La fecha del recordatorio no es válida.") }
+            return
+        }
         viewModelScope.launch {
-            setState { copy(isLoading = true, errorMessage = null) }
-            when (val result = financialRepository.createReminder(title, dueAt, "America/Mexico_City", frequency)) {
+            setState { copy(isSubmitting = true, errorMessage = null) }
+            val signature = "$cleanTitle|$dueAt|$frequency"
+            val key = pendingKeys.getOrPut(signature) { "android-rem-" + java.util.UUID.randomUUID().toString() }
+            val zone = java.util.TimeZone.getDefault().id
+            when (val result = financialRepository.createReminder(cleanTitle, dueAt, zone, frequency, key)) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
-                    emitEffect(RemindersEffect.ShowToast("Recordatorio creado en servidor."))
+                    pendingKeys.remove(signature)
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
+                    emitEffect(RemindersEffect.ShowToast("Recordatorio creado."))
                     loadReminders()
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                 }
             }
         }
     }
 
     private fun editReminder(reminderId: String, title: String, dueAt: String, active: Boolean) {
+        if (currentState.isSubmitting) return
         viewModelScope.launch {
             val ifMatch = currentState.etags[reminderId]?.takeIf { it.isNotBlank() }
             if (ifMatch == null) {
@@ -93,10 +112,10 @@ class RemindersViewModel(
                 return@launch
             }
 
-            setState { copy(isLoading = true, errorMessage = null) }
+            setState { copy(isSubmitting = true, errorMessage = null) }
             when (val result = financialRepository.updateReminder(reminderId, ifMatch, title, dueAt, active)) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
                     emitEffect(RemindersEffect.ShowToast("Recordatorio actualizado."))
                     loadReminders()
                 }
@@ -105,13 +124,13 @@ class RemindersViewModel(
                         loadReminders()
                         setState {
                             copy(
-                                isLoading = false,
+                                isSubmitting = false,
                                 errorMessage = null,
                                 conflictMessage = "El recordatorio fue modificado en el servidor. Se cargó la versión actual; confirma tu edición sobre esa versión."
                             )
                         }
                     } else {
-                        setState { copy(isLoading = false, errorMessage = result.error.message) }
+                        setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                     }
                 }
             }
@@ -119,16 +138,17 @@ class RemindersViewModel(
     }
 
     private fun deleteReminder(reminderId: String) {
+        if (currentState.isSubmitting) return
         viewModelScope.launch {
-            setState { copy(isLoading = true, errorMessage = null) }
+            setState { copy(isSubmitting = true, errorMessage = null) }
             when (val result = financialRepository.deleteReminder(reminderId)) {
                 is AuthResult.Success -> {
-                    setState { copy(isLoading = false) }
+                    setState { copy(isSubmitting = false, successCount = successCount + 1) }
                     emitEffect(RemindersEffect.ShowToast("Recordatorio eliminado."))
                     loadReminders()
                 }
                 is AuthResult.Failure -> {
-                    setState { copy(isLoading = false, errorMessage = result.error.message) }
+                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
                 }
             }
         }
