@@ -38,7 +38,8 @@ class PushRegistrationCoordinator(
     private val pause: suspend (Long) -> Unit = { delay(it) },
     private val clock: () -> Long = { System.currentTimeMillis() },
     private val revalidateAfterMs: Long = 6L * 60 * 60 * 1000,
-    private val newIdempotencyKey: () -> String = { "android-fcm-" + java.util.UUID.randomUUID() }
+    private val newIdempotencyKey: () -> String = { "android-fcm-" + java.util.UUID.randomUUID() },
+    private val syncTimeoutMs: Long = 30_000L
 ) {
     private val mutex = Mutex()
 
@@ -51,7 +52,8 @@ class PushRegistrationCoordinator(
         get() = lastOutcome == PushSyncOutcome.FAILED || lastOutcome == PushSyncOutcome.NO_TOKEN
 
     suspend fun sync(reason: String): PushSyncOutcome = mutex.withLock {
-        val outcome = syncLocked(reason)
+        // Cota total: así quien espera el candado (cierre de sesión) nunca espera indefinidamente.
+        val outcome = kotlinx.coroutines.withTimeoutOrNull(syncTimeoutMs) { syncLocked(reason) } ?: PushSyncOutcome.FAILED
         lastOutcome = outcome
         diagnostics("push-sync reason=$reason outcome=$outcome")
         outcome
@@ -75,8 +77,10 @@ class PushRegistrationCoordinator(
             return PushSyncOutcome.ALREADY_SYNCED
         }
         // Registro previo del mismo usuario con otro token (rotación): se revoca tras registrar el nuevo.
+        // También cubre la migración: un id local sin estado previo es un registro de una versión anterior
+        // (etiqueta genérica "Android") que se reemplaza por el registro propio de esta instalación.
         val staleRegistrationId = currentRegistrationId.takeIf {
-            !it.isNullOrBlank() && previous?.accountHash == accountHash && previous.tokenHash != tokenHash
+            !it.isNullOrBlank() && (previous == null || (previous.accountHash == accountHash && previous.tokenHash != tokenHash))
         }
 
         // Misma operación lógica = misma clave de idempotencia en todos los reintentos (sin duplicados).
@@ -111,32 +115,14 @@ class PushRegistrationCoordinator(
     }
 
     /**
-     * Ejecuta [block] con las sincronizaciones en pausa: espera un registro en vuelo y bloquea nuevos hasta
-     * terminar. Se usa en el cierre de sesión para que no quede un dispositivo registrado a la cuenta saliente.
+     * Ejecuta [block] con las sincronizaciones en pausa: espera el registro en vuelo (acotado por
+     * [syncTimeoutMs]) y bloquea nuevos hasta terminar. El bloque solo corre con el candado adquirido.
      */
-    suspend fun <T> exclusive(maxWaitMs: Long = 5_000L, block: suspend () -> T): T {
-        // tryLock + sondeo: nunca se cancela una espera que ya podría haber adquirido el candado (sin fuga).
-        var acquired = mutex.tryLock()
-        var waited = 0L
-        while (!acquired && waited < maxWaitMs) {
-            delay(EXCLUSIVE_POLL_MS)
-            waited += EXCLUSIVE_POLL_MS
-            acquired = mutex.tryLock()
-        }
-        try {
-            return block()
-        } finally {
-            if (acquired) mutex.unlock()
-        }
-    }
+    suspend fun <T> exclusive(block: suspend () -> T): T = mutex.withLock { block() }
 
     /** Limpia el estado local (cierre de sesión / cambio de cuenta). */
     fun reset() = store.write(null)
 
     private fun sha256(value: String): String =
         MessageDigest.getInstance("SHA-256").digest(value.toByteArray()).joinToString("") { "%02x".format(it) }
-
-    private companion object {
-        const val EXCLUSIVE_POLL_MS = 25L
-    }
 }

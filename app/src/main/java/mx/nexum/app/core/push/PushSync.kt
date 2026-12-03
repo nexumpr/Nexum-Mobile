@@ -48,7 +48,7 @@ object PushSync {
                             PackageManager.PERMISSION_GRANTED
                     },
                     tokenProvider = { PushTokenRegistrar.currentToken() },
-                    register = { token, key -> repository.registerPushToken(token, deviceLabel = deviceLabel(), idempotencyKey = key) },
+                    register = { token, key -> repository.registerPushToken(token, deviceLabel = deviceLabel(app), idempotencyKey = key) },
                     revoke = { id ->
                         when (val r = repository.deletePushToken(id)) {
                             is AuthResult.Success -> true
@@ -66,7 +66,7 @@ object PushSync {
 
                         override fun write(state: PushSyncState?) {
                             prefs.edit().apply {
-                                if (state == null) clear() else putString("account", state.accountHash).putString("token", state.tokenHash).putLong("at", state.syncedAtMs)
+                                if (state == null) remove("account").remove("token").remove("at") else putString("account", state.accountHash).putString("token", state.tokenHash).putLong("at", state.syncedAtMs)
                             }.apply()
                         }
                     },
@@ -75,8 +75,18 @@ object PushSync {
             }
         }
 
-    /** Etiqueta por modelo: evita que instalaciones de distintos equipos se sobrescriban entre sí (máx. 80). */
-    internal fun deviceLabel(): String = "Android ${Build.MODEL.orEmpty()}".trim().take(80)
+    /**
+     * Etiqueta única por instalación: modelo + 8 caracteres de un UUID aleatorio persistido localmente
+     * (no es un identificador de hardware ni de publicidad). Se regenera al reinstalar, lo que es correcto
+     * porque el token FCM también cambia.
+     */
+    internal fun deviceLabel(context: Context): String {
+        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val id = prefs.getString("installId", null) ?: java.util.UUID.randomUUID().toString().also {
+            prefs.edit().putString("installId", it).apply()
+        }
+        return "Android ${Build.MODEL.orEmpty()} · ${id.take(8)}".trim().take(80)
+    }
 
     /** Dispara una sincronización en segundo plano; seguro de invocar repetidamente. */
     fun request(context: Context, reason: String) {
@@ -88,7 +98,7 @@ object PushSync {
     fun reset(context: Context) = get(context).reset()
 
     /** Pausa los registros mientras se ejecuta [block] (cierre de sesión). */
-    suspend fun <T> exclusive(context: Context, block: suspend () -> T): T = get(context).exclusive(block = block)
+    suspend fun <T> exclusive(context: Context, block: suspend () -> T): T = get(context).exclusive(block)
 
     private fun registerNetworkRecovery(app: Context) {
         if (networkCallbackRegistered) return

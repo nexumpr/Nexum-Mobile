@@ -173,17 +173,23 @@ class PushRegistrationCoordinatorTest {
         assertEquals("dev-1", registeredWhenLogoutRan)
     }
 
-    @Test fun exclusive_timeout_runsBlockWithoutLeakingTheLock() = runTest {
-        val e = Env().apply { account = "u1"; gate = { delay(10_000) } }
+    @Test fun exclusive_blockRunsOnlyAfterSlowSyncIsBoundedByItsTimeout() = runTest {
+        val e = Env().apply { account = "u1"; gate = { delay(120_000) } }
         val slow = async { e.coordinator.sync("slow") }
         kotlinx.coroutines.yield()
-        var ran = false
-        e.coordinator.exclusive(maxWaitMs = 100) { ran = true }
-        assertEquals(true, ran)
-        slow.await()
+        var ranWhileSyncing = false
+        e.coordinator.exclusive { ranWhileSyncing = slow.isActive }
+        assertEquals(false, ranWhileSyncing) // el bloque corrió con el candado: la sincronización ya había terminado
+        assertEquals(PushSyncOutcome.FAILED, slow.await())
         e.gate = {}
-        e.now += 7L * 60 * 60 * 1000
-        assertEquals(PushSyncOutcome.REGISTERED, e.coordinator.sync("after")) // no quedó bloqueado
+        assertEquals(PushSyncOutcome.REGISTERED, e.coordinator.sync("after")) // sin candado colgado
+    }
+
+    @Test fun legacyRegistrationWithoutState_isReplacedAndRevoked() = runTest {
+        val e = Env().apply { account = "u1"; registrationId = "legacy-id"; stored = null }
+        assertEquals(PushSyncOutcome.REGISTERED, e.coordinator.sync("upgrade"))
+        assertEquals(listOf("legacy-id"), e.revoked)
+        assertEquals("dev-1", e.registrationId)
     }
 
     @Test fun tokenFailureDescription_redactsLongIdentifiersAndEmails() {
