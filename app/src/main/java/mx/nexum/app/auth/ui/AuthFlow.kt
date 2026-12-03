@@ -61,10 +61,23 @@ fun AuthFlow(
     val forgotPasswordViewModel: ForgotPasswordViewModel = viewModel { ForgotPasswordViewModel(repository) }
     val resetPasswordViewModel: ResetPasswordViewModel = viewModel { ResetPasswordViewModel(repository) }
 
-    var screenName by rememberSaveable { mutableStateOf(AuthScreen.Login.name) }
+    // Restaura la sesión persistida (almacenamiento cifrado) al iniciar en frío.
+    var screenName by rememberSaveable {
+        mutableStateOf(if (SharedTokenStorage.instance.current() != null) AuthScreen.App.name else AuthScreen.Login.name)
+    }
     var guestDemo by rememberSaveable { mutableStateOf(false) }
     val screen = remember(screenName) { runCatching { AuthScreen.valueOf(screenName) }.getOrDefault(AuthScreen.Login) }
     val demoSession = rememberDemoSession(LocalContext.current)
+    // Valida la sesión restaurada: si el refresh es rechazado de forma definitiva, se vuelve a Login.
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        if (screenName == AuthScreen.App.name && !guestDemo && SharedTokenStorage.instance.current() != null) {
+            val result = repository.refreshSession()
+            if (result is mx.nexum.app.auth.data.AuthResult.Failure && !result.error.retryable) {
+                SharedTokenStorage.instance.clear()
+                screenName = AuthScreen.Login.name
+            }
+        }
+    }
 
     fun exitGuestDemo(target: DemoExitTarget) {
         demoSession.exit(target)

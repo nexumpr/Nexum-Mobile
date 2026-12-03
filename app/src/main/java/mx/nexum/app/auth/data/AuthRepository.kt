@@ -483,7 +483,8 @@ class AuthRepositoryImpl(
             val response = api.refresh(
                 RefreshRequest(
                     refreshToken = currentSession.refreshToken,
-                    deviceId = currentSession.sessionId
+                    // deviceId es opcional: el de login es aleatorio por inicio, enviar otro valor (p. ej. sessionId) produce 401 por inconsistencia.
+                    deviceId = null
                 )
             )
             val updatedSession = currentSession.copy(

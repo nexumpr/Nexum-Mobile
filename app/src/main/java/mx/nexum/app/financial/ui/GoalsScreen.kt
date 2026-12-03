@@ -332,7 +332,7 @@ fun GoalsScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Ahorrado: ${goal.savedAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.savedAmount}")
                         Text("Meta: ${goal.targetAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.targetAmount} · para el ${goal.targetDate.take(10)}")
-                        Text("Estado: ${goal.status}", style = MaterialTheme.typography.bodySmall)
+                        Text("Estado: ${when (goal.status.lowercase()) { "active" -> "Activa"; "completed" -> "Completada"; "cancelled", "canceled" -> "Cancelada"; "paused" -> "Pausada"; else -> goal.status }}", style = MaterialTheme.typography.bodySmall)
                         if (state.goalDetailLoading) Text("Actualizando…", style = MaterialTheme.typography.bodySmall)
                         state.goalDetailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }

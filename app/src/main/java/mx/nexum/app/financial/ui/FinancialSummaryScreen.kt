@@ -97,7 +97,7 @@ fun FinancialSummaryScreen(
 
             Spacer(Modifier.height(14.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                QuickCard("Registrar por voz", "Dicta y confirma", TablerIcons.Microphone, primary = true, onClick = onOpenVoice, modifier = Modifier.weight(1f))
+                QuickCard("Por voz", "Dicta y confirma", TablerIcons.Microphone, primary = true, onClick = onOpenVoice, modifier = Modifier.weight(1f))
                 QuickCard("Agregar gasto", "Registro manual", TablerIcons.Plus, primary = false, onClick = onAddExpense, modifier = Modifier.weight(1f))
             }
 
@@ -194,18 +194,18 @@ private fun BalanceCard(state: FinancialSummaryUiState) {
                         color = Color.White.copy(alpha = 0.72f)
                     )
                     Spacer(Modifier.height(6.dp))
-                    Text(formatMoney(s.netAmount), style = MaterialTheme.typography.displayMedium.copy(fontSize = 36.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text((s.netAmount?.let(::formatMoney) ?: "—"), style = MaterialTheme.typography.displayMedium.copy(fontSize = 36.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 NexumPill(text = s.currency ?: "MXN", color = NexumAmber)
             }
             Spacer(Modifier.height(16.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BalanceCell("Ingresos reales", formatMoney(s.incomeAmount), Modifier.weight(1f))
-                BalanceCell("Gastos registrados", formatMoney(s.expensesAmount), Modifier.weight(1f))
+                BalanceCell("Ingresos reales", (s.incomeAmount?.let(::formatMoney) ?: "—"), Modifier.weight(1f))
+                BalanceCell("Gastos registrados", (s.expensesAmount?.let(::formatMoney) ?: "—"), Modifier.weight(1f))
             }
             Spacer(Modifier.height(10.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BalanceCell("Ahorro", formatMoney(s.savingsAmount), Modifier.weight(1f))
+                BalanceCell("Ahorro", (s.savingsAmount?.let(::formatMoney) ?: "—"), Modifier.weight(1f))
                 BalanceCell(
                     "Pagos programados",
                     state.scheduledPaymentsTotal?.toBigDecimalOrNull()?.let(::formatMoney) ?: "—",

@@ -86,23 +86,26 @@ data class FinancialSummaryResponse(
     val savingsExact: String? = null,
     val netExact: String? = null
 ) {
-    private fun exact(value: String?, legacy: Double): java.math.BigDecimal =
-        value?.toBigDecimalOrNull() ?: java.math.BigDecimal.valueOf(legacy)
+    /** Valor exacto del servidor; null si es inválido (no se sustituye por 0). El legado Double solo aplica si no hay cadena exacta. */
+    private fun exact(value: String?, legacy: Double): java.math.BigDecimal? =
+        if (value != null) value.toBigDecimalOrNull()
+        else if (legacy.isNaN() || legacy.isInfinite()) null
+        else java.math.BigDecimal.valueOf(legacy)
 
     /** Ingresos reales registrados en el periodo (no es el ingreso habitual configurado). */
-    val incomeAmount: java.math.BigDecimal get() = exact(incomeExact, income)
+    val incomeAmount: java.math.BigDecimal? get() = exact(incomeExact, income)
     /** Gastos efectivamente registrados (los pagos programados no pagados no se incluyen). */
-    val expensesAmount: java.math.BigDecimal get() = exact(expensesExact, fixedExpenses + variableExpenses)
-    val savingsAmount: java.math.BigDecimal get() = exact(savingsExact, savings)
+    val expensesAmount: java.math.BigDecimal? get() = exact(expensesExact, fixedExpenses + variableExpenses)
+    val savingsAmount: java.math.BigDecimal? get() = exact(savingsExact, savings)
     /** Saldo neto del servidor; puede ser negativo. */
-    val netAmount: java.math.BigDecimal get() = exact(netExact, available)
+    val netAmount: java.math.BigDecimal? get() = exact(netExact, available)
 }
 
 fun FinancialSummaryOleada3Dto.toSummaryResponse(): FinancialSummaryResponse = FinancialSummaryResponse(
-    income = income.toDoubleOrNull() ?: 0.0,
-    fixedExpenses = expenses.toDoubleOrNull() ?: 0.0,
-    savings = savings.toDoubleOrNull() ?: 0.0,
-    available = net.toDoubleOrNull() ?: 0.0,
+    income = income.toDoubleOrNull() ?: Double.NaN,
+    fixedExpenses = expenses.toDoubleOrNull() ?: Double.NaN,
+    savings = savings.toDoubleOrNull() ?: Double.NaN,
+    available = net.toDoubleOrNull() ?: Double.NaN,
     currency = currency,
     period = period,
     asOf = asOf,

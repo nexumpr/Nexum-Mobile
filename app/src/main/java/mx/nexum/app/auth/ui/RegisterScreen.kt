@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -300,42 +301,27 @@ fun RegisterScreen(
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurface
                             )
-                            TextButton(
-                                onClick = { onIntent(RegisterIntent.OpenNotice) },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 32.dp)
-                            ) {
-                                Text(
-                                    text = if (state.privacyNoticeVersion.isBlank()) "Leer el aviso de privacidad vigente"
-                                    else "Leer el aviso de privacidad (versión ${state.privacyNoticeVersion})",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        textDecoration = TextDecoration.Underline
-                                    ),
-                                    softWrap = true,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
-                            TextButton(
-                                onClick = {
-                                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nexumpr.github.io/nexum-privacidad/"))
-                                    try {
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {}
-                                },
-                                contentPadding = PaddingValues(0.dp),
-                                modifier = Modifier.defaultMinSize(minHeight = 32.dp)
-                            ) {
-                                Text(
-                                    text = "Ver Términos y Condiciones en la web (información complementaria)",
-                                    style = MaterialTheme.typography.bodySmall.copy(
-                                        fontWeight = FontWeight.Bold,
-                                        textDecoration = TextDecoration.Underline
-                                    ),
-                                    softWrap = true,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            Text(
+                                text = "Leer el aviso de privacidad",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onIntent(RegisterIntent.OpenNotice) }
+                                    .padding(vertical = 10.dp)
+                            )
+                            Text(
+                                text = "Ver Términos y Condiciones en la web (información complementaria)",
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold, textDecoration = TextDecoration.Underline),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://nexumpr.github.io/nexum-privacidad/"))
+                                        try { context.startActivity(intent) } catch (_: Exception) {}
+                                    }
+                                    .padding(vertical = 10.dp)
+                            )
                         }
                     }
                     if (state.noticeVisible) {

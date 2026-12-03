@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -97,15 +98,22 @@ fun NotificationsScreen(
             if (state.isLoading) {
                 NexumLoading(label = "Cargando notificaciones…")
             } else if (state.notifications.isEmpty()) {
-                state.preferences?.let { prefs ->
-                    NotificationPreferencesCard(state, prefs, onIntent)
-                    Spacer(modifier = Modifier.height(12.dp))
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .verticalScroll(androidx.compose.foundation.rememberScrollState())
+                ) {
+                    state.preferences?.let { prefs ->
+                        NotificationPreferencesCard(state, prefs, onIntent)
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
+                    NexumEmptyState(
+                        icon = TablerIcons.BellOff,
+                        title = "Todo al día",
+                        message = "No tienes notificaciones pendientes."
+                    )
+                    Spacer(modifier = Modifier.height(24.dp))
                 }
-                NexumEmptyState(
-                    icon = TablerIcons.BellOff,
-                    title = "Todo al día",
-                    message = "No tienes notificaciones pendientes."
-                )
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
