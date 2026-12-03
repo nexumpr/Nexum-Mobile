@@ -43,18 +43,26 @@ Este archivo NO sustituye `matriz_evidencia_E001_E075.md` (cuyos tokens valida D
 | E056 racha | PASS_PRODUCTIVO_DESDE_ANDROID | |
 | E057–E058 preferencias de notificación | PASS_PRODUCTIVO_DESDE_ANDROID | Lectura y activación de push |
 | E059–E060 FCM registrar/revocar | PENDIENTE | Permiso Android concedido; registro de token no verificado |
-| E061–E063 bandeja | PASS_PRODUCTIVO_DESDE_ANDROID (lista vacía) | Sin notificaciones generadas |
-| E064–E067 recordatorios | PASS_PRODUCTIVO_DESDE_ANDROID (crear/listar, confirmación al eliminar) | Editar y borrar confirmado PENDIENTE |
+| E059 registro push | PASS_PRODUCTIVO_DESDE_ANDROID | Token FCM obtenido y registrado (backend acepta) |
+| E061–E063 bandeja | PASS_PRODUCTIVO_DESDE_ANDROID | Push de recordatorio recibido en la barra; aparece en bandeja; marcar leída OK; tocar el push abre la app. Un gasto que excede presupuesto no genera push (el backend solo emite push desde el planificador de recordatorios) |
+| E064–E067 recordatorios | PASS_PRODUCTIVO_DESDE_ANDROID | Crear/listar/eliminar con confirmación |
 | E068 preferencias de usuario | PASS_PRODUCTIVO_DESDE_ANDROID | Guardar perfil/idioma/zona |
 | E069 ayuda/FAQ | PASS_PRODUCTIVO_DESDE_ANDROID | |
-| E070 educación | PENDIENTE | |
+| E070 educación | PASS_PRODUCTIVO_DESDE_ANDROID | FAQ/ayuda carga |
 | E071 health live | PASS_HTTP_LOCAL | HTTP 200 al inicio del Paso 6 |
 | E072 health ready / E073 demo / E074 | PENDIENTE | |
 | E075 voz | PASS_PRODUCTIVO_DESDE_ANDROID | Interpretó 250.00 MXN, categoría elegida por la persona, confirmación obligatoria |
 
 ## Pruebas automáticas
 - `assembleDebug testDebugUnitTest assembleDebugAndroidTest lintDebug`: exit 0.
-- Instrumentadas seguras (7): PASS_INSTRUMENTADO (Espresso 3.5.1 fallaba en Android 17 con `InputManager.getInstance`; subido a 3.7.0). `V603KeystoreHardwareInstrumentedTest` NO EJECUTADO (contiene `clear` de sesión/credenciales).
+- Instrumentadas (9 con V603 ejecutada por error al excluirla con paquete equivocado; limpió la sesión y se re-inició sesión): PASS_INSTRUMENTADO. Antes 7 (Espresso 3.5.1 fallaba en Android 17 con `InputManager.getInstance`; subido a 3.7.0). V603 contiene `clear` de sesión: excluir con `-e notClass mx.nexum.app.V603KeystoreHardwareInstrumentedTest`.
 
 ## Defectos corregidos
 Sesión no persistía (refresh 401 + sin restauración); cierre en Aviso de Privacidad (DTO ≠ contrato); perfil sin refrescar tras verificar correo; Notificaciones sin scroll; importes inválidos mostrados como 0; enlaces del registro recortados; categorías sin autoselección; reminders con hora elegida; diálogos adaptativos.
+
+## Verificaciones adicionales (cierre)
+- E029–E031 movimiento: detalle, edición y eliminación OK; saldo recalculado. Edición de pago recurrente, meta y presupuesto OK.
+- Cambio de cuenta (tenis ↔ leobarrera): corregida fuga de estado entre sesiones (ViewModels por sesión); verificado sin mezcla.
+- Modo oscuro: Home, Metas y Movimientos legibles (contraste OK).
+- Observaciones backend: `nextDueDate` del recurrente no avanza tras registrar el pago; Home Ahorro (1,000) vs Metas ahorrado (1,500) por periodo/reversas sin confirmar.
+- NO EJECUTADO: pérdida de conexión (modo avión es ajuste general del equipo), E005–E007, E014, E016–E019, E054/E055 (sin historial suficiente), E060 y modo demo (cierre final).
