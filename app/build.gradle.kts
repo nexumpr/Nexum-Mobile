@@ -7,6 +7,16 @@ plugins {
 
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+} else {
+    // Sin este archivo la app compila sin configuración de Firebase y FCM no puede obtener token
+    // (defecto de 1.1.1 en Google Play). Los artefactos de release nunca deben generarse así.
+    val releaseArtifactRequested = gradle.startParameter.taskNames.any {
+        (it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)) &&
+            !it.contains("Sbom", ignoreCase = true)
+    }
+    if (releaseArtifactRequested) {
+        throw GradleException("Falta app/google-services.json: un release sin configuración de Firebase no puede recibir push.")
+    }
 }
 
 android {
