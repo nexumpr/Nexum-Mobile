@@ -1,5 +1,7 @@
 package mx.nexum.app.financial.ui
 
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -8,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -22,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
@@ -55,6 +59,8 @@ import compose.icons.TablerIcons
 import compose.icons.tablericons.Trash
 import compose.icons.tablericons.Pencil
 import compose.icons.tablericons.Plus
+import compose.icons.tablericons.History
+import compose.icons.tablericons.Coin
 import compose.icons.tablericons.Target
 import mx.nexum.app.core.ui.NexumEmptyState
 import mx.nexum.app.core.ui.NexumErrorState
@@ -106,14 +112,26 @@ fun GoalsScreen(
                     color = MaterialTheme.colorScheme.onBackground
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onIntent(GoalsIntent.OpenContributionDialog(null)) }) {
-                    Text("Aportar a varias metas")
-                }
-                TextButton(onClick = { onIntent(GoalsIntent.OpenHistory) }) {
-                    Text("Historial de aportaciones")
-                }
+            Spacer(Modifier.height(8.dp))
+            @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+            androidx.compose.foundation.layout.FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                mx.nexum.app.core.ui.NexumPrimaryCompactButton(
+                    text = "Aporte múltiple",
+                    icon = TablerIcons.Plus,
+                    onClick = { onIntent(GoalsIntent.OpenMultiContributionDialog) },
+                    modifier = Modifier.semantics { contentDescription = "Aportar a varias metas" }
+                )
+                mx.nexum.app.core.ui.NexumSecondaryCompactButton(
+                    text = "Historial",
+                    icon = TablerIcons.History,
+                    onClick = { onIntent(GoalsIntent.OpenHistory) },
+                    modifier = Modifier.semantics { contentDescription = "Historial de aportaciones" }
+                )
             }
+            Spacer(Modifier.height(10.dp))
 
             state.errorMessage?.let { err ->
                 NexumErrorState(
@@ -135,7 +153,7 @@ fun GoalsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    contentPadding = PaddingValues(bottom = 120.dp)
                 ) {
                     item(key = "goals-total") { GoalsTotalCard(state.goals) }
                     items(state.goals, key = { it.id }) { goal ->
@@ -231,7 +249,7 @@ fun GoalsScreen(
         editingGoal?.let { goal ->
             var editName by remember(goal.id) { mutableStateOf(goal.name) }
             var editTarget by remember(goal.id) { mutableStateOf(goal.targetAmount) }
-            var editDate by remember(goal.id) { mutableStateOf(goal.targetDate.take(10)) }
+            var editDate by remember(goal.id) { mutableStateOf(mx.nexum.app.core.ui.DateFormats.formatCalendarDate(goal.targetDate)) }
             NexumCloseOnSuccess(state.successCount) { editingGoal = null }
             AlertDialog(
                 onDismissRequest = { if (!state.isSubmitting) editingGoal = null },
@@ -294,19 +312,12 @@ fun GoalsScreen(
                             state.historyError != null -> Text(state.historyError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                             state.contributions.isEmpty() -> Text("Aún no tienes aportaciones registradas.", style = MaterialTheme.typography.bodySmall)
                             else -> state.contributions.forEach { c ->
-                                Row(modifier = Modifier.fillMaxWidth().clickable { onIntent(GoalsIntent.OpenContributionDetail(c.id)) }, horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Column(modifier = Modifier.weight(1f)) {
-                                        Text(c.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: c.amount, style = MaterialTheme.typography.titleSmall)
-                                        Text(
-                                            text = c.occurredAt.take(10) + " · " + if (c.status == "reversed") "Revertida" else "Aplicada",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    if (c.status != "reversed") {
-                                        TextButton(onClick = { reversing = c; reasonInput = "" }) { Text("Revertir") }
-                                    }
-                                }
+                                ContributionHistoryCard(
+                                    c = c,
+                                    goals = state.goals,
+                                    onDetail = { onIntent(GoalsIntent.OpenContributionDetail(c.id)) },
+                                    onReverse = { reversing = c; reasonInput = "" }
+                                )
                             }
                         }
                     }
@@ -331,7 +342,7 @@ fun GoalsScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Ahorrado: ${goal.savedAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.savedAmount}")
-                        Text("Meta: ${goal.targetAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.targetAmount} · para el ${goal.targetDate.take(10)}")
+                        Text("Meta: ${goal.targetAmount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: goal.targetAmount} · para el ${mx.nexum.app.core.ui.DateFormats.formatCalendarDate(goal.targetDate)}")
                         Text("Estado: ${when (goal.status.lowercase()) { "active" -> "Activa"; "completed" -> "Completada"; "cancelled", "canceled" -> "Cancelada"; "paused" -> "Pausada"; else -> goal.status }}", style = MaterialTheme.typography.bodySmall)
                         if (state.goalDetailLoading) Text("Actualizando…", style = MaterialTheme.typography.bodySmall)
                         state.goalDetailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -351,9 +362,9 @@ fun GoalsScreen(
                 text = {
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Text("Monto: ${c.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: c.amount}")
-                        Text("Fecha: ${c.occurredAt} · ${if (c.status == "reversed") "Revertida" else "Aplicada"}", style = MaterialTheme.typography.bodySmall)
+                        Text("Fecha: ${mx.nexum.app.core.ui.DateFormats.formatInstantDateTime(c.occurredAt)} · ${if (c.status == "reversed") "Revertida" else "Aplicada"}", style = MaterialTheme.typography.bodySmall)
                         c.allocations.forEach { a ->
-                            val name = state.goals.firstOrNull { it.id == a.goalId }?.name ?: a.goalId
+                            val name = contributionGoalName(state.goals, a.goalId)
                             Text("• $name: ${a.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: a.amount}", style = MaterialTheme.typography.bodySmall)
                         }
                         if (state.contributionDetailLoading) Text("Actualizando…", style = MaterialTheme.typography.bodySmall)
@@ -392,27 +403,76 @@ fun GoalsScreen(
         if (state.showContributionDialog) {
             AlertDialog(
                 onDismissRequest = { onIntent(GoalsIntent.CloseContributionDialog) },
-                title = { Text("Aportación a metas", fontWeight = FontWeight.Bold) },
+                title = { Text(if (state.multiContribution) "Aportar a varias metas" else "Aportación a metas", fontWeight = FontWeight.Bold) },
                 text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        OutlinedTextField(
-                            value = state.contributionAmount,
-                            onValueChange = { onIntent(GoalsIntent.UpdateContributionAmount(it)) },
-                            label = { Text("Monto total (ej. 100.00)") },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                            enabled = !state.isCommitting,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        state.contributionAllocations.forEach { (goalId, amount) ->
-                            val goalName = state.goals.firstOrNull { it.id == goalId }?.name ?: goalId
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        if (state.multiContribution) {
+                            val eligible = state.goals.filter { it.status.equals("active", ignoreCase = true) }
+                            state.contributionRows.forEach { row ->
+                                Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        ContributionGoalSelector(
+                                            goals = eligible.filter { g ->
+                                                g.id == row.goalId || state.contributionRows.none { it.rowId != row.rowId && it.goalId == g.id }
+                                            },
+                                            loading = state.isLoading,
+                                            loadError = state.errorMessage,
+                                            selectedGoalId = row.goalId.ifBlank { null },
+                                            enabled = !state.isCommitting,
+                                            onSelect = { onIntent(GoalsIntent.SelectRowGoal(row.rowId, it)) },
+                                            onRetry = { onIntent(GoalsIntent.LoadGoals) }
+                                        )
+                                        OutlinedTextField(
+                                            value = row.amount,
+                                            onValueChange = {
+                                                onIntent(GoalsIntent.UpdateRowAmount(row.rowId, mx.nexum.app.core.ui.MoneyInput.sanitizeTyping(it)))
+                                            },
+                                            label = { Text("Importe (MXN)") },
+                                            singleLine = true,
+                                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                                            enabled = !state.isCommitting,
+                                            modifier = Modifier.fillMaxWidth()
+                                        )
+                                        if (state.contributionRows.size > 1) {
+                                            TextButton(
+                                                onClick = { onIntent(GoalsIntent.RemoveContributionRow(row.rowId)) },
+                                                enabled = !state.isCommitting
+                                            ) { Text("Quitar esta meta", maxLines = 1, softWrap = false) }
+                                        }
+                                    }
+                                }
+                            }
+                            if (state.contributionRows.size < MAX_ALLOCATIONS &&
+                                state.contributionRows.size < eligible.size
+                            ) {
+                                OutlinedButton(
+                                    onClick = { onIntent(GoalsIntent.AddContributionRow) },
+                                    enabled = !state.isCommitting,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) { Text("Agregar otra meta", maxLines = 1, softWrap = false) }
+                            }
+                            PreviewLine(
+                                "Total de la aportación",
+                                if (state.contributionAmount.isBlank()) "—" else formatMoney(state.contributionAmount.toBigDecimal())
+                            )
+                        } else {
+                            ContributionGoalSelector(
+                                goals = state.goals,
+                                loading = state.isLoading,
+                                loadError = state.errorMessage,
+                                selectedGoalId = state.contributionAllocations.keys.singleOrNull(),
+                                enabled = !state.isCommitting,
+                                onSelect = { onIntent(GoalsIntent.SelectContributionGoal(it)) },
+                                onRetry = { onIntent(GoalsIntent.LoadGoals) }
+                            )
                             OutlinedTextField(
-                                value = amount,
+                                value = state.contributionAmount,
                                 onValueChange = {
-                                    onIntent(GoalsIntent.UpdateContributionAllocation(goalId, it))
+                                    onIntent(GoalsIntent.UpdateContributionAmount(mx.nexum.app.core.ui.MoneyInput.sanitizeTyping(it)))
                                 },
-                                label = { Text("Asignación: $goalName") },
+                                label = { Text("Monto (ej. 500 o 100.50)") },
                                 singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 enabled = !state.isCommitting,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -432,22 +492,7 @@ fun GoalsScreen(
                             )
                         }
                         state.contributionPreview?.let { preview ->
-                            Surface(
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant
-                            ) {
-                                Column(modifier = Modifier.padding(12.dp)) {
-                                    Text("Vista previa", fontWeight = FontWeight.Bold)
-                                    preview.allocations.forEach { allocation ->
-                                        val goalName = state.goals.firstOrNull { it.id == allocation.goalId }?.name
-                                            ?: allocation.goalId
-                                        Text("• $goalName: ${allocation.amount}")
-                                    }
-                                    Text("Restante: ${preview.remaining}")
-                                    Text("Confirmable: ${if (preview.canCommit) "Sí" else "No"}")
-                                }
-                            }
+                            ContributionPreviewCard(preview = preview, goals = state.goals)
                         }
                         if (state.isPreviewing || state.isCommitting) {
                             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
@@ -545,7 +590,7 @@ private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdi
                     )
                     if (goal.targetDate.isNotBlank()) {
                         Text(
-                            text = "Para el ${goal.targetDate.take(10)}",
+                            text = "Para el ${mx.nexum.app.core.ui.DateFormats.formatCalendarDate(goal.targetDate)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -571,17 +616,14 @@ private fun GoalCard(goal: GoalOleada2Dto, onContribute: (String) -> Unit, onEdi
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Button(
-                onClick = { onContribute(goal.id) },
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(TablerIcons.Plus, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(8.dp))
-                Text("Aportar", fontWeight = FontWeight.Bold)
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                mx.nexum.app.core.ui.NexumPrimaryCompactButton(
+                    text = "Aportar",
+                    icon = TablerIcons.Plus,
+                    onClick = { onContribute(goal.id) }
+                )
+                Spacer(Modifier.weight(1f))
                 androidx.compose.material3.IconButton(onClick = onEdit) {
                     Icon(TablerIcons.Pencil, contentDescription = "Editar meta ${goal.name}", tint = MaterialTheme.colorScheme.primary)
                 }
@@ -609,4 +651,177 @@ internal fun sumExact(values: List<String>): java.math.BigDecimal? {
     var total = java.math.BigDecimal.ZERO
     for (v in values) total = total.add(v.toBigDecimalOrNull() ?: return null)
     return total
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ContributionGoalSelector(
+    goals: List<GoalOleada2Dto>,
+    loading: Boolean,
+    loadError: String?,
+    selectedGoalId: String?,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
+    onRetry: () -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    when {
+        goals.isEmpty() && loading -> Text("Cargando metas…", style = MaterialTheme.typography.bodySmall)
+        goals.isEmpty() && loadError != null -> Column {
+            Text(loadError, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = onRetry) { Text("Reintentar") }
+        }
+        goals.isEmpty() -> Text("Aún no tienes metas. Crea una para poder aportar.", style = MaterialTheme.typography.bodySmall)
+        else -> androidx.compose.material3.ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = it && enabled },
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            OutlinedTextField(
+                value = goals.firstOrNull { it.id == selectedGoalId }?.name.orEmpty(),
+                onValueChange = {},
+                readOnly = true,
+                singleLine = true,
+                enabled = enabled,
+                label = { Text("Meta de destino") },
+                placeholder = { Text("Selecciona una meta") },
+                trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
+                    .fillMaxWidth()
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                goals.forEach { goal ->
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(goal.name) },
+                        onClick = {
+                            onSelect(goal.id)
+                            expanded = false
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ContributionPreviewCard(
+    preview: mx.nexum.app.financial.data.dto.ContributionPreviewResponse,
+    goals: List<GoalOleada2Dto>
+) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Vista previa", fontWeight = FontWeight.Bold)
+            preview.allocations.forEach { allocation ->
+                val goal = goals.firstOrNull { it.id == allocation.goalId }
+                val projection = goal?.let {
+                    mx.nexum.app.financial.domain.goals.ContributionProjection.of(it.targetAmount, it.savedAmount, allocation.amount)
+                }
+                Text(goal?.name ?: "Meta", fontWeight = FontWeight.SemiBold)
+                if (projection == null) {
+                    Text("Nueva aportación: ${mx.nexum.app.core.ui.moneyOrDash(allocation.amount)}")
+                } else {
+                    PreviewLine("Objetivo", formatMoney(projection.target))
+                    PreviewLine("Ahorrado actualmente", formatMoney(projection.saved))
+                    PreviewLine("Nueva aportación", formatMoney(projection.contribution))
+                    PreviewLine("Total ahorrado después", formatMoney(projection.savedAfter))
+                    PreviewLine(
+                        "Faltante para completar",
+                        if (projection.completesGoal) "¡Meta completada!" else formatMoney(projection.remainingAfter)
+                    )
+                    LinearProgressIndicator(
+                        progress = { projection.progressAfterPercent / 100f },
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp)
+                    )
+                    Text(
+                        "Progreso proyectado: ${projection.progressAfterPercent}% (hoy ${projection.progressBeforePercent}%)",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+            PreviewLine("Total de la aportación", mx.nexum.app.core.ui.moneyOrDash(preview.amount))
+            val unassigned = preview.remaining.toBigDecimalOrNull()
+            if (unassigned != null && unassigned.signum() != 0) {
+                PreviewLine("Importe sin asignar", formatMoney(unassigned))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PreviewLine(label: String, value: String) {
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, style = MaterialTheme.typography.bodySmall)
+        Text(value, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+    }
+}
+
+
+/** Nombre real de la meta; si ya no está disponible no se inventa ninguno. */
+internal fun contributionGoalName(goals: List<GoalOleada2Dto>, goalId: String): String =
+    goals.firstOrNull { it.id == goalId }?.name ?: "Meta no disponible"
+
+@Composable
+private fun ContributionHistoryCard(
+    c: mx.nexum.app.financial.data.dto.ContributionDto,
+    goals: List<GoalOleada2Dto>,
+    onDetail: () -> Unit,
+    onReverse: () -> Unit
+) {
+    val reversed = c.status == "reversed"
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.size(40.dp)) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(TablerIcons.Coin, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(22.dp))
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        mx.nexum.app.core.ui.moneyOrDash(c.amount),
+                        style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold,
+                        textDecoration = if (reversed) androidx.compose.ui.text.style.TextDecoration.LineThrough else null
+                    )
+                    Text(
+                        mx.nexum.app.core.ui.DateFormats.formatInstantDateTime(c.occurredAt),
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Surface(shape = RoundedCornerShape(50), color = if (reversed) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.primaryContainer) {
+                    Text(
+                        if (reversed) "Revertida" else "Aplicada",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        style = MaterialTheme.typography.labelMedium, maxLines = 1, softWrap = false,
+                        color = if (reversed) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                }
+            }
+            c.allocations.forEach { a ->
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(contributionGoalName(goals, a.goalId), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f), maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    if (c.allocations.size > 1) Text(mx.nexum.app.core.ui.moneyOrDash(a.amount), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(onClick = onDetail, modifier = Modifier.weight(1f).heightIn(min = 44.dp), shape = RoundedCornerShape(12.dp)) {
+                    Text("Ver detalle", maxLines = 1, softWrap = false)
+                }
+                if (!reversed) {
+                    OutlinedButton(
+                        onClick = onReverse,
+                        modifier = Modifier.weight(1f).heightIn(min = 44.dp),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
+                    ) { Text("Revertir", maxLines = 1, softWrap = false) }
+                }
+            }
+        }
+    }
 }

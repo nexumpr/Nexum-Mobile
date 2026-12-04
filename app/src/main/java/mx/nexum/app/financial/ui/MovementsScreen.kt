@@ -1,5 +1,11 @@
 package mx.nexum.app.financial.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import compose.icons.tablericons.Check
+import compose.icons.tablericons.Calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -24,6 +30,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -154,24 +161,54 @@ fun MovementsScreen(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            var showRange by remember { mutableStateOf(state.fromDate.isNotBlank() || state.toDate.isNotBlank()) }
-            TextButton(onClick = { showRange = !showRange }) { Text(if (showRange) "Ocultar filtro de fechas" else "Filtrar por fechas") }
-            var fromInput by remember(state.fromDate) { mutableStateOf(state.fromDate) }
-            var toInput by remember(state.toDate) { mutableStateOf(state.toDate) }
-            if (showRange) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                OutlinedTextField(
-                    value = fromInput, onValueChange = { fromInput = it.take(10) },
-                    label = { Text("Desde AAAA-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = toInput, onValueChange = { toInput = it.take(10) },
-                    label = { Text("Hasta AAAA-MM-DD") }, singleLine = true, modifier = Modifier.weight(1f)
-                )
+            var showRangePicker by remember { mutableStateOf(false) }
+            val hasRange = state.fromDate.isNotBlank() || state.toDate.isNotBlank()
+            val fmt = mx.nexum.app.core.ui.DateFormats
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                OutlinedButton(onClick = { showRangePicker = true }, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp), modifier = Modifier.heightIn(min = 40.dp)) {
+                    Icon(TablerIcons.Calendar, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (hasRange) listOf(state.fromDate, state.toDate).joinToString(" – ") { fmt.formatCalendarDate(it, "…") } else "Filtrar por fechas",
+                        maxLines = 1, fontSize = 13.sp
+                    )
+                }
+                if (hasRange) TextButton(onClick = { onIntent(MovementsListIntent.RangeChanged("", "")) }) { Text("Limpiar", maxLines = 1, softWrap = false) }
             }
-            if (showRange) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { onIntent(MovementsListIntent.RangeChanged(fromInput.trim(), toInput.trim())) }) { Text("Aplicar rango") }
-                if (state.fromDate.isNotBlank() || state.toDate.isNotBlank()) {
-                    TextButton(onClick = { fromInput = ""; toInput = ""; onIntent(MovementsListIntent.RangeChanged("", "")) }) { Text("Quitar rango") }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                val today = java.time.LocalDate.now()
+                AssistChip(onClick = { onIntent(MovementsListIntent.RangeChanged(today.toString(), today.toString())) }, label = { Text("Hoy", maxLines = 1) })
+                AssistChip(onClick = { onIntent(MovementsListIntent.RangeChanged(today.withDayOfMonth(1).toString(), today.toString())) }, label = { Text("Este mes", maxLines = 1, softWrap = false) })
+                AssistChip(onClick = {
+                    val prev = today.minusMonths(1)
+                    onIntent(MovementsListIntent.RangeChanged(prev.withDayOfMonth(1).toString(), prev.withDayOfMonth(prev.lengthOfMonth()).toString()))
+                }, label = { Text("Mes anterior", maxLines = 1, softWrap = false) })
+            }
+            if (showRangePicker) {
+                val pickerState = androidx.compose.material3.rememberDateRangePickerState(
+                    initialSelectedStartDateMillis = runCatching { java.time.LocalDate.parse(state.fromDate) }.getOrNull()?.let(fmt::dateToPickerMillis),
+                    initialSelectedEndDateMillis = runCatching { java.time.LocalDate.parse(state.toDate) }.getOrNull()?.let(fmt::dateToPickerMillis)
+                )
+                androidx.compose.material3.DatePickerDialog(
+                    onDismissRequest = { showRangePicker = false },
+                    confirmButton = {
+                        TextButton(
+                            enabled = pickerState.selectedStartDateMillis != null,
+                            onClick = {
+                                val from = pickerState.selectedStartDateMillis?.let(fmt::pickerMillisToDate)
+                                val to = pickerState.selectedEndDateMillis?.let(fmt::pickerMillisToDate) ?: from
+                                showRangePicker = false
+                                if (from != null) onIntent(MovementsListIntent.RangeChanged(from.toString(), to.toString()))
+                            }
+                        ) { Text("Aplicar") }
+                    },
+                    dismissButton = { TextButton(onClick = { showRangePicker = false }) { Text("Cancelar") } }
+                ) {
+                    androidx.compose.material3.DateRangePicker(
+                        state = pickerState,
+                        modifier = Modifier.height(480.dp),
+                        title = { Text("Selecciona el rango", modifier = Modifier.padding(start = 24.dp, top = 16.dp)) }
+                    )
                 }
             }
             state.rangeError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -201,7 +238,7 @@ fun MovementsScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(10.dp),
-                    contentPadding = PaddingValues(bottom = 96.dp)
+                    contentPadding = PaddingValues(bottom = 120.dp)
                 ) {
                     if (showCommitments) {
                         item(key = "commit-header") {
@@ -311,7 +348,7 @@ fun MovementsScreen(
             var editing by remember(detail.id) { mutableStateOf(false) }
             var descInput by remember(detail.id, detail.version) { mutableStateOf(detail.description) }
             var catInput by remember(detail.id, detail.version) { mutableStateOf(detail.categoryId) }
-            var dateInput by remember(detail.id, detail.version) { mutableStateOf(detail.occurredAt.take(10)) }
+            var dateInput by remember(detail.id, detail.version) { mutableStateOf(mx.nexum.app.core.ui.DateFormats.localDateOf(detail.occurredAt)?.toString() ?: detail.occurredAt.take(10)) }
             val editableCats = state.categories.filter { it.type == null || it.type.equals(detail.type, ignoreCase = true) }
             NexumCloseOnSuccess(state.successCount) { editing = false }
             AlertDialog(
@@ -322,7 +359,7 @@ fun MovementsScreen(
                         Text("Tipo: ${when (detail.type.lowercase()) { "expense" -> "Gasto"; "income" -> "Ingreso"; "saving" -> "Ahorro"; else -> detail.type }} · Monto: ${detail.amount.toBigDecimalOrNull()?.let { formatMoney(it) } ?: detail.amount} ${detail.currency}", style = MaterialTheme.typography.bodyMedium)
                         if (!editing) {
                             Text(detail.description, style = MaterialTheme.typography.titleSmall)
-                            Text("${CategoryLabelFormatter.format(detail.categoryId)} • ${detail.occurredAt.take(10)}", style = MaterialTheme.typography.bodySmall)
+                            Text("${CategoryLabelFormatter.format(detail.categoryId)} • ${mx.nexum.app.core.ui.DateFormats.formatInstantDate(detail.occurredAt)}", style = MaterialTheme.typography.bodySmall)
                             if (detail.recurringPaymentId != null) Text("Generado por un pago recurrente.", style = MaterialTheme.typography.bodySmall)
                             if (detail.contributionId != null) Text("Generado por una aportación a metas.", style = MaterialTheme.typography.bodySmall)
                         } else {
@@ -585,7 +622,7 @@ private fun MovementItemCard(
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
-                    text = "${CategoryLabelFormatter.format(movement.categoryId)} • ${movement.occurredAt.take(10)}",
+                    text = "${CategoryLabelFormatter.format(movement.categoryId)} • ${mx.nexum.app.core.ui.DateFormats.formatInstantDate(movement.occurredAt)}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -631,7 +668,7 @@ private fun CommitmentCard(c: mx.nexum.app.financial.domain.forecast.Commitment,
             Column(Modifier.weight(1f)) {
                 Text(c.rule.name, style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
-                    (if (c.isPaid) "Pagado " + (c.paidMovement?.occurredAt?.take(10) ?: "") else "Vence ${c.dueDate}") + " · " + (c.rule.type.let { if (it.equals("saving", true)) "Ahorro" else "Gasto" }),
+                    (if (c.isPaid) "Pagado " + (mx.nexum.app.core.ui.DateFormats.formatInstantDate(c.paidMovement?.occurredAt, fallback = "")) else "Vence ${mx.nexum.app.core.ui.DateFormats.formatCalendarDate(c.dueDate)}") + " · " + (c.rule.type.let { if (it.equals("saving", true)) "Ahorro" else "Gasto" }),
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
@@ -640,7 +677,13 @@ private fun CommitmentCard(c: mx.nexum.app.financial.domain.forecast.Commitment,
                 mx.nexum.app.core.ui.NexumPill(text = if (c.isPaid) "Registrado" else "Programado", color = if (c.isPaid) MaterialTheme.colorScheme.primary else mx.nexum.app.ui.theme.NexumAmber)
             }
         }
-        if (!c.isPaid) TextButton(onClick = onPay, enabled = !paying) { Text(if (paying) "Registrando…" else "Registrar pago") }
+        if (!c.isPaid) mx.nexum.app.core.ui.NexumPrimaryCompactButton(
+            text = if (paying) "Registrando…" else "Registrar pago",
+            icon = TablerIcons.Check,
+            onClick = onPay,
+            enabled = !paying,
+            modifier = Modifier.padding(top = 6.dp)
+        )
       }
     }
 }

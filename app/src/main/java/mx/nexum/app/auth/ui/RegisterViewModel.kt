@@ -208,6 +208,9 @@ class RegisterViewModel(
         }
     }
 
+    /** Credenciales (solo en memoria) de una cuenta ya creada cuyo inicio de sesión posterior falló. */
+    private var accountCreatedFor: Pair<String, String>? = null
+
     private fun submit() {
         val current = mutableState.value
         if (current.isLoading) return
@@ -271,10 +274,14 @@ class RegisterViewModel(
 
         viewModelScope.launch {
             try {
-                val response = apiService.register(idempotencyKey, request)
-                when (response.code()) {
+                // Si la cuenta ya se creó (E001 correcto) y falló un paso posterior, no se repite E001.
+                val created = accountCreatedFor
+                val sameAccount = created != null && created.first == current.email.trim().lowercase() && created.second == current.password
+                val response = if (sameAccount) null else apiService.register(idempotencyKey, request)
+                when (response?.code() ?: 201) {
                     200, 201 -> {
                         currentIdempotencyKey = null
+                        accountCreatedFor = current.email.trim().lowercase() to current.password
                         val loginResult = repository.login(
                             LoginRequest(
                                 email = current.email.trim().lowercase(),
@@ -286,8 +293,11 @@ class RegisterViewModel(
                         )
                         when (loginResult) {
                             is AuthResult.Success -> {
+                                accountCreatedFor = null // la contraseña no se conserva más de lo necesario
+                                // E010 una única vez, con la sesión recién obtenida. Un fallo no bloquea: la pantalla de verificación permite reenviar.
+                                val requested = repository.requestEmailVerification() is AuthResult.Success
                                 mutableState.update {
-                                    it.copy(isLoading = false, isSuccess = true, formError = null)
+                                    it.copy(isLoading = false, isSuccess = true, formError = null, verificationRequested = requested, password = "", confirmPassword = "")
                                 }
                                 mutableEffects.tryEmit(AuthEffect.NavigateToApp)
                             }
@@ -304,7 +314,7 @@ class RegisterViewModel(
                     }
 
                     400 -> {
-                        val message = formatUserFacingApiError(errorBodyGson, response.errorBody()?.string())
+                        val message = formatUserFacingApiError(errorBodyGson, response?.errorBody()?.string())
                             ?: "Datos o JSON inválidos. Revisa el formulario."
                         mutableState.update {
                             it.copy(isLoading = false, formError = message)
@@ -325,7 +335,7 @@ class RegisterViewModel(
                     }
 
                     422 -> {
-                        val message = formatUserFacingApiError(errorBodyGson, response.errorBody()?.string())
+                        val message = formatUserFacingApiError(errorBodyGson, response?.errorBody()?.string())
                             ?: "Incumplimiento de una regla del registro. Por favor revisa los datos."
                         mutableState.update {
                             it.copy(isLoading = false, formError = message)
@@ -334,7 +344,7 @@ class RegisterViewModel(
                     }
 
                     429 -> {
-                        val retryAfter = response.headers()["Retry-After"]
+                        val retryAfter = response?.headers()?.get("Retry-After")
                         val message = if (!retryAfter.isNullOrBlank()) {
                             "Demasiadas solicitudes. Intenta más tarde en $retryAfter segundos."
                         } else {
@@ -351,7 +361,7 @@ class RegisterViewModel(
                     }
 
                     else -> {
-                        val message = "Error inesperado (${response.code()}). Intenta más tarde."
+                        val message = "Error inesperado (${response?.code()}). Intenta más tarde."
                         mutableState.update {
                             it.copy(isLoading = false, formError = message)
                         }

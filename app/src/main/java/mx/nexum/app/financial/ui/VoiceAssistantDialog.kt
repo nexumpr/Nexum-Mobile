@@ -206,8 +206,9 @@ fun VoiceAssistantDialog(
                     onValueChange = {
                         voiceText = it
                         parseError = null
+                        onIntent(RegisterMovementIntent.VoiceTextChanged(it))
                     },
-                    label = { Text("Texto transcrito (1–500 caracteres)") },
+                    label = { Text("Texto transcrito") },
                     singleLine = false,
                     maxLines = 3,
                     enabled = !isParsing && !state.isSaving,
@@ -257,179 +258,89 @@ fun VoiceAssistantDialog(
                             modifier = Modifier.padding(12.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text("Revisión editable", fontWeight = FontWeight.Bold)
+                            Text("Revisa y confirma", fontWeight = FontWeight.Bold)
 
                             OutlinedTextField(
                                 value = state.description,
                                 onValueChange = { onIntent(RegisterMovementIntent.DescriptionChanged(it)) },
-                                label = { Text("Descripción (1–120)") },
+                                label = { Text("Descripción") },
+                                supportingText = { Text("Puedes editarla (máx. 120 caracteres)") },
                                 singleLine = true,
                                 enabled = !state.isSaving,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            state.fieldErrors[MovementField.DESCRIPTION]?.let {
-                                FieldError(it)
-                            }
+                            state.fieldErrors[MovementField.DESCRIPTION]?.let { FieldError(it) }
 
                             OutlinedTextField(
                                 value = state.amount,
-                                onValueChange = { onIntent(RegisterMovementIntent.AmountChanged(it)) },
-                                label = { Text("Monto MXN (0.00)") },
+                                onValueChange = {
+                                    onIntent(RegisterMovementIntent.AmountChanged(mx.nexum.app.core.ui.MoneyInput.sanitizeTyping(it)))
+                                },
+                                label = { Text("Monto en MXN") },
                                 singleLine = true,
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                                 enabled = !state.isSaving,
                                 modifier = Modifier.fillMaxWidth()
                             )
-                            state.fieldErrors[MovementField.AMOUNT]?.let {
-                                FieldError(it)
-                            }
+                            state.fieldErrors[MovementField.AMOUNT]?.let { FieldError(it) }
 
-                            // 1. Independent Section: Presupuesto Creado (Opcional)
-                            if (configuredBudgets.isNotEmpty()) {
-                                Text(
-                                    text = "Presupuesto (opcional)",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = MaterialTheme.colorScheme.primary
-                                )
-                                Row(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState())
-                                ) {
-                                    val isNone = !configuredBudgets.contains(state.categoryId)
+                            Text("Tipo de movimiento", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                                listOf("expense" to "Gasto", "income" to "Ingreso", "saving" to "Ahorro").forEach { (value, label) ->
                                     FilterChip(
-                                        selected = isNone,
-                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged("")) },
-                                        label = { Text("Ninguno", style = MaterialTheme.typography.labelSmall) }
+                                        selected = state.type == value,
+                                        onClick = { onIntent(RegisterMovementIntent.TypeChanged(value)) },
+                                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                                        modifier = Modifier.weight(1f)
                                     )
-                                    configuredBudgets.forEach { budgetId ->
-                                        val isSelected = state.categoryId == budgetId
-                                        FilterChip(
-                                            selected = isSelected,
-                                            onClick = {
-                                                onIntent(RegisterMovementIntent.CategoryChanged(budgetId))
-                                                onIntent(RegisterMovementIntent.TypeChanged("expense"))
-                                            },
-                                            label = {
-                                                Text(
-                                                    text = state.categories.firstOrNull { it.id == budgetId }?.name ?: CategoryLabelFormatter.format(budgetId),
-                                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
-                                                )
-                                            }
-                                        )
+                                }
+                            }
+                            state.fieldErrors[MovementField.TYPE]?.let { FieldError(it) }
+
+                            val compatibleCategories = state.categories.filter {
+                                it.isActive && (it.type == null || it.type.equals(state.type, ignoreCase = true))
+                            }
+                            ReviewDropdown(
+                                label = "Categoría",
+                                selectedText = compatibleCategories.firstOrNull { it.id == state.categoryId }?.name.orEmpty(),
+                                placeholder = if (compatibleCategories.isEmpty()) "No hay categorías disponibles" else "Selecciona una categoría",
+                                options = compatibleCategories.map { it.id to it.name },
+                                enabled = !state.isSaving && compatibleCategories.isNotEmpty(),
+                                onSelect = { id ->
+                                    val category = compatibleCategories.first { it.id == id }
+                                    if (category.type != null) {
+                                        onIntent(RegisterMovementIntent.TypeChanged(movementTypeForCategory(category)))
                                     }
+                                    onIntent(RegisterMovementIntent.CategoryChanged(category.id))
                                 }
-                            }
-
-                            // 2. Independent Section: Categoría del Catálogo
-                            Text(
-                                text = "Categoría",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.secondary
                             )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .horizontalScroll(rememberScrollState())
-                            ) {
-                                val forType = state.categories.filter { it.type == null || it.type.equals(state.type, ignoreCase = true) }
-                                if (forType.isEmpty()) {
-                                    Text("El catálogo de categorías no está disponible.", style = MaterialTheme.typography.labelSmall)
-                                }
-                                forType.forEach { cat ->
-                                    FilterChip(
-                                        selected = state.categoryId == cat.id,
-                                        onClick = { onIntent(RegisterMovementIntent.CategoryChanged(cat.id)) },
-                                        label = { Text(text = cat.name, style = MaterialTheme.typography.labelSmall) }
-                                    )
-                                }
-                            }
+                            state.fieldErrors[MovementField.CATEGORY]?.let { FieldError(it) }
 
-                            // 3. Independent Section: Tipo de Movimiento
-                            Text(
-                                text = "Tipo de movimiento",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                FilterChip(
-                                    selected = state.type == "expense",
-                                    onClick = { onIntent(RegisterMovementIntent.TypeChanged("expense")) },
-                                    label = { Text("Gasto", style = MaterialTheme.typography.labelMedium) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FilterChip(
-                                    selected = state.type == "income",
-                                    onClick = { onIntent(RegisterMovementIntent.TypeChanged("income")) },
-                                    label = { Text("Ingreso", style = MaterialTheme.typography.labelMedium) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                FilterChip(
-                                    selected = state.type == "saving",
-                                    onClick = { onIntent(RegisterMovementIntent.TypeChanged("saving")) },
-                                    label = { Text("Ahorro", style = MaterialTheme.typography.labelMedium) },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-
-                            val selectedCategory = state.categories.firstOrNull { it.id == state.categoryId }
-                            OutlinedButton(
-                                onClick = { categoryMenuExpanded = true },
-                                enabled = !state.isSaving,
-                                shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Text(selectedCategory?.name ?: "Selecciona una categoría")
-                            }
-                            DropdownMenu(
-                                expanded = categoryMenuExpanded,
-                                onDismissRequest = { categoryMenuExpanded = false }
-                            ) {
-                                state.categories.forEach { category ->
-                                    DropdownMenuItem(
-                                        text = { Text(category.name) },
-                                        onClick = {
-                                            onIntent(RegisterMovementIntent.CategoryChanged(category.id))
-                                            onIntent(
-                                                RegisterMovementIntent.TypeChanged(
-                                                    movementTypeForCategory(category)
-                                                )
-                                            )
-                                            categoryMenuExpanded = false
+                            // El presupuesto se asocia por su categoría (contrato vigente): solo aplica a gastos.
+                            if (state.type == "expense" && configuredBudgets.isNotEmpty()) {
+                                val budgetOptions = listOf("" to "Ninguno") + configuredBudgets.map { id ->
+                                    id to (state.categories.firstOrNull { it.id == id }?.name ?: CategoryLabelFormatter.format(id))
+                                }
+                                val selectedBudget = configuredBudgets.firstOrNull { it == state.categoryId }.orEmpty()
+                                ReviewDropdown(
+                                    label = "Presupuesto",
+                                    selectedText = budgetOptions.first { it.first == selectedBudget }.second,
+                                    placeholder = "Ninguno",
+                                    options = budgetOptions,
+                                    enabled = !state.isSaving,
+                                    onSelect = { id ->
+                                        if (id.isNotEmpty()) {
+                                            onIntent(RegisterMovementIntent.TypeChanged("expense"))
+                                            onIntent(RegisterMovementIntent.CategoryChanged(id))
+                                        } else if (selectedBudget.isNotEmpty()) {
+                                            onIntent(RegisterMovementIntent.CategoryChanged(""))
                                         }
-                                    )
-                                }
-                            }
-                            state.fieldErrors[MovementField.CATEGORY]?.let {
-                                FieldError(it)
+                                    }
+                                )
                             }
 
-                            state.fieldErrors[MovementField.TYPE]?.let {
-                                FieldError(it)
-                            }
-
-                            OutlinedTextField(
-                                value = state.occurredAt,
-                                onValueChange = { onIntent(RegisterMovementIntent.OccurredAtChanged(it)) },
-                                label = { Text("Fecha RFC3339 UTC") },
-                                singleLine = true,
-                                enabled = !state.isSaving,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            state.fieldErrors[MovementField.OCCURRED_AT]?.let {
-                                FieldError(it)
-                            }
-
-                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "Ningún movimiento se guarda hasta que confirmes explícitamente.",
+                                text = "No se guarda nada hasta que confirmes.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -510,5 +421,42 @@ internal fun movementTypeForCategory(category: CategoryDto): String {
             category.id.contains("saving", ignoreCase = true) -> "saving"
 
         else -> "expense"
+    }
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun ReviewDropdown(
+    label: String,
+    selectedText: String,
+    placeholder: String,
+    options: List<Pair<String, String>>,
+    enabled: Boolean,
+    onSelect: (String) -> Unit
+) {
+    var expanded by remember { mutableStateOf(false) }
+    androidx.compose.material3.ExposedDropdownMenuBox(
+        expanded = expanded,
+        onExpandedChange = { expanded = it && enabled },
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        OutlinedTextField(
+            value = selectedText,
+            onValueChange = {},
+            readOnly = true,
+            singleLine = true,
+            enabled = enabled,
+            label = { Text(label) },
+            placeholder = { Text(placeholder) },
+            trailingIcon = { androidx.compose.material3.ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+            modifier = Modifier
+                .menuAnchor(androidx.compose.material3.ExposedDropdownMenuAnchorType.PrimaryNotEditable, enabled = enabled)
+                .fillMaxWidth()
+        )
+        ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            options.forEach { (id, text) ->
+                DropdownMenuItem(text = { Text(text) }, onClick = { onSelect(id); expanded = false })
+            }
+        }
     }
 }

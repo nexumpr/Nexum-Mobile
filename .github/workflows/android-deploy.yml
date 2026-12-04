@@ -57,6 +57,18 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Restaurar google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$GOOGLE_SERVICES_JSON_BASE64" ]; then
+            echo "ERROR: Falta el secreto GOOGLE_SERVICES_JSON_BASE64; el release no tendria Firebase/FCM."
+            exit 1
+          fi
+          printf '%s' "$GOOGLE_SERVICES_JSON_BASE64" | base64 --decode > app/google-services.json
+          grep -q '"com.nexum.nexum"' app/google-services.json || { echo "ERROR: google-services.json no corresponde a com.nexum.nexum."; rm -f app/google-services.json; exit 1; }
+
       - name: Generar y verificar SBOM local
         run: ./gradlew generateReleaseSbom verifyReleaseSbom
 
@@ -108,6 +120,20 @@ jobs:
           KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
 
+      - name: Verificar el AAB real (Firebase, manifiesto, firma, R8, SBOM)
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          BT=/tmp/bundletool.jar
+          curl -sSL -o "$BT" https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
+          echo "2d4ad908faea64047c1cc9cb747e6aa667c6ab192e09607bd16b67246a8cd6ae  $BT" | sha256sum -c -
+          AAB=$(ls app/build/outputs/bundle/release/*.aab)
+          test "$(echo "$AAB" | wc -l)" = "1"
+          python3 scripts/verify_aab.py "$AAB" app/google-services.json "$BT" 1.1.2 app/build/reports/sbom-release.json             "$ANDROID_KEY_ALIAS" app/upload-key.jks "$ANDROID_KEYSTORE_PASSWORD"
+
       - name: Calcular hash del artefacto
         shell: bash
         run: |
@@ -125,6 +151,9 @@ jobs:
             app/build/reports/sbom-release.json
             app/build/reports/artifact-sha256.txt
           if-no-files-found: error
+
+      - name: Confirmar que se publica exactamente el AAB inspeccionado
+        run: sha256sum -c app/build/reports/artifact-sha256.txt
 
       - name: Deploy to Google Play
         uses: r0adkll/upload-google-play@v1

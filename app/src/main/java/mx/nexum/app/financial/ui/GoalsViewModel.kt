@@ -20,7 +20,12 @@ import java.math.BigDecimal
 import java.time.Instant
 import java.util.UUID
 
+/** Fila del formulario de aportación a varias metas (goalId vacío = aún sin meta elegida). */
+data class ContributionRow(val rowId: Int, val goalId: String = "", val amount: String = "")
+
 data class GoalsUiState(
+    val multiContribution: Boolean = false,
+    val contributionRows: List<ContributionRow> = emptyList(),
     val goals: List<GoalOleada2Dto> = emptyList(),
     val totals: GoalTotalsDto? = null,
     val isLoading: Boolean = false,
@@ -65,7 +70,13 @@ sealed interface GoalsIntent : UiIntent {
     data class CreateGoal(val name: String, val targetAmount: String, val initialSaved: String, val targetDate: String) : GoalsIntent
     data class OpenContributionDialog(val goalId: String? = null) : GoalsIntent
     data object CloseContributionDialog : GoalsIntent
+    data object OpenMultiContributionDialog : GoalsIntent
+    data object AddContributionRow : GoalsIntent
+    data class RemoveContributionRow(val rowId: Int) : GoalsIntent
+    data class SelectRowGoal(val rowId: Int, val goalId: String) : GoalsIntent
+    data class UpdateRowAmount(val rowId: Int, val amount: String) : GoalsIntent
     data class UpdateContributionAmount(val amount: String) : GoalsIntent
+    data class SelectContributionGoal(val goalId: String) : GoalsIntent
     data class UpdateContributionAllocation(val goalId: String, val amount: String) : GoalsIntent
     data object PreviewContribution : GoalsIntent
     data object ConfirmContribution : GoalsIntent
@@ -127,23 +138,23 @@ internal data class GoalsViewModelPorts(
     }
 }
 
-internal object GoalContributionValidator {
-    private val DECIMAL_PATTERN = Regex("^\\d+\\.\\d{2}$")
+internal const val MAX_ALLOCATIONS = 12
 
+internal object GoalContributionValidator {
+    /** Importe ya normalizado: o un importe escrito por el usuario, que se interpreta con [MoneyInput]. */
     fun cents(value: String): Long? {
-        val trimmed = value.trim()
-        if (!DECIMAL_PATTERN.matches(trimmed)) return null
-        return runCatching {
-            BigDecimal(trimmed).movePointRight(2).longValueExact()
-        }.getOrNull()
+        val canonical = canonicalMoney(value) ?: return null
+        return runCatching { BigDecimal(canonical).movePointRight(2).longValueExact() }.getOrNull()
     }
 
     fun validate(amount: String, allocations: List<GoalAllocationDto>): String? {
         val amountCents = cents(amount)
-            ?: return "El monto debe ser un decimal exacto con dos cifras (ej. 0.00)."
+            ?: return (mx.nexum.app.core.ui.MoneyInput.parse(amount) as? mx.nexum.app.core.ui.MoneyParse.Invalid)?.message
+                ?: "El monto no es válido."
         if (amountCents <= 0L) return "El monto debe ser mayor a cero."
 
-        if (allocations.isEmpty() || allocations.size > 12) {
+        if (allocations.isEmpty()) return "Selecciona la meta de destino."
+        if (allocations.size > 12) {
             return "Debes asignar entre 1 y 12 metas distintas."
         }
         if (allocations.any { it.goalId.isBlank() }) {
@@ -186,7 +197,16 @@ class GoalsViewModel internal constructor(
             is GoalsIntent.CreateGoal -> createGoal(intent.name, intent.targetAmount, intent.initialSaved, intent.targetDate)
             is GoalsIntent.OpenContributionDialog -> openContributionDialog(intent.goalId)
             GoalsIntent.CloseContributionDialog -> closeContributionDialog()
+            GoalsIntent.OpenMultiContributionDialog -> openContributionDialog(null, multi = true)
+            GoalsIntent.AddContributionRow -> editRows { if (it.size < MAX_ALLOCATIONS) it + ContributionRow(nextRowId()) else it }
+            is GoalsIntent.RemoveContributionRow -> editRows { rows -> rows.filterNot { it.rowId == intent.rowId } }
+            is GoalsIntent.SelectRowGoal -> editRows { rows ->
+                if (rows.any { it.rowId != intent.rowId && it.goalId == intent.goalId }) rows
+                else rows.map { if (it.rowId == intent.rowId) it.copy(goalId = intent.goalId) else it }
+            }
+            is GoalsIntent.UpdateRowAmount -> editRows { rows -> rows.map { if (it.rowId == intent.rowId) it.copy(amount = intent.amount) else it } }
             is GoalsIntent.UpdateContributionAmount -> updateContributionAmount(intent.amount)
+            is GoalsIntent.SelectContributionGoal -> selectContributionGoal(intent.goalId)
             is GoalsIntent.UpdateContributionAllocation -> updateContributionAllocation(intent.goalId, intent.amount)
             GoalsIntent.PreviewContribution -> previewContribution()
             GoalsIntent.ConfirmContribution -> confirmContribution()
@@ -426,15 +446,14 @@ class GoalsViewModel internal constructor(
         }
     }
 
-    private fun openContributionDialog(goalId: String?) {
+    private fun openContributionDialog(goalId: String?, multi: Boolean = false) {
         contributionIdempotencyKey = null
-        val allocations = if (goalId == null) {
-            currentState.goals.associate { it.id to "" }
-        } else {
-            mapOf(goalId to "")
-        }
+        val allocations = if (goalId == null) emptyMap() else mapOf(goalId to "")
+        rowCounter = 0
         setState {
             copy(
+                multiContribution = multi,
+                contributionRows = if (multi) listOf(ContributionRow(nextRowId()), ContributionRow(nextRowId())) else emptyList(),
                 showContributionDialog = true,
                 contributionAmount = "",
                 contributionAllocations = allocations,
@@ -451,6 +470,8 @@ class GoalsViewModel internal constructor(
         contributionIdempotencyKey = null
         setState {
             copy(
+                multiContribution = false,
+                contributionRows = emptyList(),
                 showContributionDialog = false,
                 contributionAmount = "",
                 contributionAllocations = emptyMap(),
@@ -475,6 +496,42 @@ class GoalsViewModel internal constructor(
         }
     }
 
+    private var rowCounter = 0
+    private fun nextRowId(): Int = rowCounter++
+
+    /** Edita las filas y deriva monto total y asignaciones; cualquier cambio invalida la vista previa y la clave. */
+    private fun editRows(transform: (List<ContributionRow>) -> List<ContributionRow>) {
+        contributionIdempotencyKey = null
+        setState {
+            val rows = transform(contributionRows)
+            val filled = rows.filter { it.goalId.isNotBlank() && it.amount.isNotBlank() }
+            val cents = filled.map { GoalContributionValidator.cents(it.amount) }
+            val total = if (cents.isNotEmpty() && cents.all { it != null && it > 0 }) {
+                java.math.BigDecimal.valueOf(cents.sumOf { it!! }, 2).toPlainString()
+            } else ""
+            copy(
+                contributionRows = rows,
+                contributionAmount = total,
+                contributionAllocations = filled.associate { it.goalId to it.amount },
+                contributionPreview = null,
+                contributionValidationError = null,
+                contributionError = null
+            )
+        }
+    }
+
+    private fun selectContributionGoal(goalId: String) {
+        contributionIdempotencyKey = null
+        setState {
+            copy(
+                contributionAllocations = mapOf(goalId to ""),
+                contributionPreview = null,
+                contributionValidationError = null,
+                contributionError = null
+            )
+        }
+    }
+
     private fun updateContributionAllocation(goalId: String, amount: String) {
         contributionIdempotencyKey = null
         setState {
@@ -488,6 +545,7 @@ class GoalsViewModel internal constructor(
     }
 
     private fun previewContribution() {
+        if (currentState.isPreviewing || currentState.isCommitting) return
         launchSafely(
             onError = {
                 setState {
@@ -499,9 +557,12 @@ class GoalsViewModel internal constructor(
                 }
             }
         ) {
-            val amount = currentState.contributionAmount.trim()
+            val amount = canonicalMoney(currentState.contributionAmount) ?: currentState.contributionAmount.trim()
             val allocations = currentAllocations()
-            val validationError = GoalContributionValidator.validate(amount, allocations)
+            val rowsError = if (currentState.multiContribution && currentState.contributionRows.any {
+                    it.goalId.isBlank() || GoalContributionValidator.cents(it.amount).let { c -> c == null || c <= 0L }
+                }) "Cada fila necesita una meta y un importe válido mayor a cero (o quita la fila)." else null
+            val validationError = rowsError ?: GoalContributionValidator.validate(amount, allocations)
             if (validationError != null) {
                 setState {
                     copy(
@@ -536,6 +597,7 @@ class GoalsViewModel internal constructor(
     }
 
     private fun confirmContribution() {
+        if (currentState.isCommitting) return // doble pulsación: una sola aportación en vuelo
         launchSafely(
             onError = {
                 setState {
@@ -553,7 +615,7 @@ class GoalsViewModel internal constructor(
                 return@launchSafely
             }
 
-            val amount = currentState.contributionAmount.trim()
+            val amount = canonicalMoney(currentState.contributionAmount) ?: currentState.contributionAmount.trim()
             val allocations = currentAllocations()
             setState { copy(isCommitting = true, contributionError = null) }
             when (
@@ -571,6 +633,8 @@ class GoalsViewModel internal constructor(
                         copy(
                             isCommitting = false,
                             showContributionDialog = false,
+                            multiContribution = false,
+                            contributionRows = emptyList(),
                             contributionAmount = "",
                             contributionAllocations = emptyMap(),
                             contributionPreview = null,
@@ -604,8 +668,16 @@ class GoalsViewModel internal constructor(
         ports.refreshFinancialSummary()
     }
 
-    private fun currentAllocations(): List<GoalAllocationDto> =
-        currentState.contributionAllocations
+    private fun currentAllocations(): List<GoalAllocationDto> {
+        val selected = currentState.contributionAllocations
+        val total = canonicalMoney(currentState.contributionAmount)
+        // Una sola meta sin asignación explícita recibe el monto total (flujo con selector de meta).
+        if (selected.size == 1 && selected.values.single().isBlank()) {
+            val goalId = selected.keys.single().trim()
+            return listOf(GoalAllocationDto(goalId, total ?: currentState.contributionAmount.trim()))
+        }
+        return selected
             .filterValues { it.isNotBlank() }
-            .map { (goalId, amount) -> GoalAllocationDto(goalId.trim(), amount.trim()) }
+            .map { (goalId, amount) -> GoalAllocationDto(goalId.trim(), canonicalMoney(amount) ?: amount.trim()) }
+    }
 }

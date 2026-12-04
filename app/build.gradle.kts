@@ -7,6 +7,16 @@ plugins {
 
 if (file("google-services.json").exists()) {
     apply(plugin = "com.google.gms.google-services")
+} else {
+    // Sin este archivo la app compila sin configuración de Firebase y FCM no puede obtener token
+    // (defecto de 1.1.1 en Google Play). Los artefactos de release nunca deben generarse así.
+    val releaseArtifactRequested = gradle.startParameter.taskNames.any {
+        (it.contains("Release", ignoreCase = true) || it.contains("bundle", ignoreCase = true)) &&
+            !it.contains("Sbom", ignoreCase = true)
+    }
+    if (releaseArtifactRequested) {
+        throw GradleException("Falta app/google-services.json: un release sin configuración de Firebase no puede recibir push.")
+    }
 }
 
 android {
@@ -30,7 +40,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = computedVersionCode
-        versionName = "1.1.1"
+        versionName = "1.1.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -172,9 +182,9 @@ afterEvaluate {
                 appendLine("  \"metadata\": {")
                 appendLine("    \"component\": {")
                 appendLine("      \"type\": \"application\",")
-                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.1.1\",")
+                appendLine("      \"bom-ref\": \"pkg:generic/nexum-mobile@1.1.2\",")
                 appendLine("      \"name\": \"Nexum-Mobile\",")
-                appendLine("      \"version\": \"1.1.1\"")
+                appendLine("      \"version\": \"1.1.2\"")
                 appendLine("    }")
                 appendLine("  },")
                 appendLine("  \"components\": [")

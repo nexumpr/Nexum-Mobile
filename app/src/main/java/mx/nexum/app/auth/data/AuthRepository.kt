@@ -143,7 +143,8 @@ class AuthRepositoryImpl(
     private val tokenStorage: TokenStorage,
     private val revokePushToken: suspend (String) -> Boolean = { false },
     private val hasNetwork: () -> Boolean = { true },
-    private val onLocalCleanup: suspend () -> Unit = {}
+    private val onLocalCleanup: suspend () -> Unit = {},
+    private val pausePushSync: suspend (suspend () -> AuthResult<Unit>) -> AuthResult<Unit> = { it() }
 ) : AuthRepository {
 
     // Coordinación de refresh a nivel de proceso: todas las instancias (AuthFlow, MainAppShell,
@@ -185,7 +186,9 @@ class AuthRepositoryImpl(
             AuthResult.Failure(error.toAuthError())
         }
 
-    override suspend fun logout(): AuthResult<Unit> {
+    override suspend fun logout(): AuthResult<Unit> = pausePushSync { performLogout() }
+
+    private suspend fun performLogout(): AuthResult<Unit> {
         val currentSession = tokenStorage.current()
         val deviceRegistrationId = tokenStorage.deviceRegistrationId()
 

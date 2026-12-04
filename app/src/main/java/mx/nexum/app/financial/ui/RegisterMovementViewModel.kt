@@ -33,19 +33,15 @@ internal object VoiceTextValidator {
 }
 
 internal object MovementInputValidator {
-    private val DECIMAL_PATTERN = Regex("^\\d+\\.\\d{2}$")
     private val RFC3339_PATTERN = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?Z$")
     private val ALLOWED_TYPES = setOf("expense", "income", "saving")
 
-    fun cents(value: String): Long? = if (DECIMAL_PATTERN.matches(value.trim())) {
-        runCatching { BigDecimal(value.trim()).movePointRight(2).longValueExact() }.getOrNull()
-    } else {
-        null
+    fun cents(value: String): Long? = canonicalMoney(value)?.let {
+        runCatching { BigDecimal(it).movePointRight(2).longValueExact() }.getOrNull()
     }
 
     fun validateAmount(value: String): String? {
-        val amount = cents(value) ?: return "El monto debe tener exactamente dos decimales."
-        return if (amount > 0L) null else "El monto debe ser mayor que cero."
+        return (mx.nexum.app.core.ui.MoneyInput.parse(value) as? mx.nexum.app.core.ui.MoneyParse.Invalid)?.message
     }
 
     fun validateDescription(value: String): String? {
@@ -111,6 +107,8 @@ data class RegisterMovementUiState(
     val occurredAt: String = "",
     val categories: List<CategoryDto> = emptyList(),
     val isVoiceDraft: Boolean = false,
+    val sourceText: String = "",
+    val descriptionEdited: Boolean = false,
     val voiceNotice: String? = null,
     val requiresManualCorrection: Boolean = false,
     val isSaving: Boolean = false,
@@ -138,6 +136,7 @@ sealed interface RegisterMovementIntent : UiIntent {
     data class CategoryChanged(val value: String) : RegisterMovementIntent
     data class TypeChanged(val value: String) : RegisterMovementIntent
     data class OccurredAtChanged(val value: String) : RegisterMovementIntent
+    data class VoiceTextChanged(val text: String) : RegisterMovementIntent
     data class ApplyVoiceDraft(val response: VoiceParseResponse, val sourceText: String, val occurredAt: String? = null) : RegisterMovementIntent
     data object Save : RegisterMovementIntent
     data object Retry : RegisterMovementIntent
@@ -190,13 +189,21 @@ class RegisterMovementViewModel internal constructor(
         when (intent) {
             RegisterMovementIntent.LoadCategories -> loadCategories()
             is RegisterMovementIntent.CategoriesLoaded -> updateDraft { copy(categories = intent.categories) }
-            is RegisterMovementIntent.DescriptionChanged -> updateDraft { copy(description = intent.value) }
+            is RegisterMovementIntent.DescriptionChanged -> updateDraft { copy(description = intent.value, descriptionEdited = true) }
+            is RegisterMovementIntent.VoiceTextChanged -> invalidateVoiceDraftIfSourceChanged(intent.text)
             is RegisterMovementIntent.AmountChanged -> updateDraft { copy(amount = intent.value) }
             is RegisterMovementIntent.CategoryChanged -> updateDraft { copy(categoryId = intent.value) }
             is RegisterMovementIntent.TypeChanged -> updateDraft {
                 val current = categories.firstOrNull { it.id == categoryId }
                 val compatible = current == null || current.type == null || current.type.equals(intent.value, ignoreCase = true)
-                copy(type = intent.value, categoryId = if (compatible) categoryId else "")
+                // Una descripción genérica no editada acompaña al tipo; una editada por el usuario nunca se sobrescribe.
+                val generic = !descriptionEdited && isVoiceDraft &&
+                    description == mx.nexum.app.financial.domain.voice.MovementDescriptionExtractor.genericFor(type)
+                copy(
+                    type = intent.value,
+                    categoryId = if (compatible) categoryId else "",
+                    description = if (generic) mx.nexum.app.financial.domain.voice.MovementDescriptionExtractor.genericFor(intent.value) else description
+                )
             }
             is RegisterMovementIntent.OccurredAtChanged -> updateDraft { copy(occurredAt = intent.value) }
             is RegisterMovementIntent.ApplyVoiceDraft -> applyVoiceDraft(intent)
@@ -281,7 +288,11 @@ class RegisterMovementViewModel internal constructor(
 
         setState {
             copy(
-                description = intent.sourceText.trim().take(120),
+                description = mx.nexum.app.financial.domain.voice.MovementDescriptionExtractor.suggest(
+                    intent.sourceText, inferredType, response.parsedAmount
+                ),
+                sourceText = intent.sourceText.trim(),
+                descriptionEdited = false,
                 amount = detectedAmount,
                 categoryId = targetCategory,
                 type = inferredType,
@@ -298,6 +309,28 @@ class RegisterMovementViewModel internal constructor(
             )
         }
         emitEffect(RegisterMovementEffect.ShowToast("Propuesta de voz cargada; requiere confirmación manual."))
+    }
+
+    /** Si cambia el texto transcrito, la interpretación anterior deja de valer: hay que interpretar de nuevo. */
+    private fun invalidateVoiceDraftIfSourceChanged(text: String) {
+        if (!currentState.isVoiceDraft || text.trim() == currentState.sourceText) return
+        idempotencyKey = null
+        setState {
+            copy(
+                isVoiceDraft = false,
+                voiceNotice = null,
+                requiresManualCorrection = false,
+                description = "",
+                amount = "",
+                categoryId = "",
+                sourceText = "",
+                descriptionEdited = false,
+                fieldErrors = emptyMap(),
+                errorMessage = null,
+                success = false,
+                registeredMovementId = null
+            )
+        }
     }
 
     private fun save(retry: Boolean = false) {
@@ -317,7 +350,7 @@ class RegisterMovementViewModel internal constructor(
 
         val draft = MovementDraft(
             description = currentState.description.trim(),
-            amount = currentState.amount.trim(),
+            amount = canonicalMoney(currentState.amount) ?: currentState.amount.trim(),
             categoryId = currentState.categoryId.trim(),
             type = currentState.type,
             occurredAt = currentState.occurredAt.trim()
@@ -336,8 +369,8 @@ class RegisterMovementViewModel internal constructor(
             occurredAt = draft.occurredAt
         )
 
+        setState { copy(isSaving = true, errorMessage = null) }
         viewModelScope.launch {
-            setState { copy(isSaving = true, errorMessage = null) }
             when (val result = ports.createMovement(request, key)) {
                 is AuthResult.Success -> {
                     idempotencyKey = null

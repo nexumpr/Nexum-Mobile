@@ -146,8 +146,7 @@ class MovementsListViewModel internal constructor(
     private fun rangeToRfc3339(date: String, endOfDay: Boolean): String? {
         if (date.isBlank()) return null
         val day = runCatching { java.time.LocalDate.parse(date.trim()) }.getOrNull() ?: return null
-        val zone = java.time.ZoneId.systemDefault()
-        val instant = if (endOfDay) day.plusDays(1).atStartOfDay(zone).toInstant().minusSeconds(1) else day.atStartOfDay(zone).toInstant()
+        val instant = if (endOfDay) mx.nexum.app.core.ui.DateFormats.endOfDay(day) else mx.nexum.app.core.ui.DateFormats.startOfDay(day)
         return instant.toString()
     }
 
@@ -155,7 +154,7 @@ class MovementsListViewModel internal constructor(
         val fromOk = from.isBlank() || rangeToRfc3339(from, false) != null
         val toOk = to.isBlank() || rangeToRfc3339(to, true) != null
         val error = when {
-            !fromOk || !toOk -> "Usa fechas con formato AAAA-MM-DD."
+            !fromOk || !toOk -> "Elige un rango de fechas válido."
             from.isNotBlank() && to.isNotBlank() && from.trim() > to.trim() -> "La fecha inicial no puede ser posterior a la final."
             else -> null
         }

@@ -6,7 +6,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.asSharedFlow
 
 /** Tipo de mutación financiera confirmada por el backend. */
-enum class MutationKind { MOVEMENT, INCOME, RECURRING, RECURRING_PAYMENT, GOAL, CONTRIBUTION, BUDGETS }
+enum class MutationKind { MOVEMENT, INCOME, RECURRING, RECURRING_PAYMENT, GOAL, CONTRIBUTION, BUDGETS, CONNECTIVITY }
 
 /** [source] identifica a la pantalla/ViewModel que originó el cambio para no recargarla innecesariamente. */
 data class FinancialMutation(val kind: MutationKind, val source: String)

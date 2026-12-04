@@ -174,8 +174,10 @@ class HttpIntegrationFlowsTest {
         vm.onIntent(
             RecurringPaymentsIntent.CreatePayment("Renta", "3500", "2026-12-10", "2026-12-01")
         )
-        awaitUntil { vm.currentState.errorMessage != null }
+        // El error de validación vive en el formulario (formError) y no contamina la lista.
+        awaitUntil { vm.currentState.formError != null }
 
+        assertNull(vm.currentState.errorMessage)
         assertEquals(0, count("POST", "recurring-payments"))
         assertEquals(0, vm.currentState.successCount)
     }

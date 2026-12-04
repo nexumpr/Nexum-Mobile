@@ -98,6 +98,16 @@ object NetworkModule {
             }
             chain.proceed(request)
         }
+        .addInterceptor(
+            mx.nexum.app.core.offline.OfflineCacheInterceptor(
+                store = { mx.nexum.app.core.offline.OfflineRuntime.blobs },
+                userId = { tokenStorage.current()?.user?.id },
+                networkAvailable = { mx.nexum.app.core.offline.OfflineRuntime.isNetworkAvailable() },
+                state = mx.nexum.app.core.offline.OfflineRuntime.state,
+                writesLocked = { mx.nexum.app.core.offline.OfflineRuntime.writesLocked },
+                generation = { mx.nexum.app.core.offline.OfflineRuntime.generation }
+            )
+        )
         .authenticator(TokenAuthenticator(tokenStorage, repositoryProvider))
         .build()
 }

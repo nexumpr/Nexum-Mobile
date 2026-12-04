@@ -54,6 +54,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -102,7 +103,6 @@ import mx.nexum.app.auth.ui.EmailVerificationViewModel
 import mx.nexum.app.auth.ui.SessionsIntent
 import mx.nexum.app.auth.ui.SessionsViewModel
 import mx.nexum.app.core.di.DefaultAppContainer
-import mx.nexum.app.core.push.PushTokenRegistrar
 import mx.nexum.app.financial.data.DemoModeGate
 import mx.nexum.app.financial.data.FinancialRepository
 import mx.nexum.app.financial.data.GatedFinancialRepository
@@ -254,7 +254,10 @@ fun MainAppShell(
             onLocalCleanup = {
                 (context.applicationContext as? DefaultAppContainer)?.cacheManager?.clearAll()
                 streakStore.clear()
-            }
+                mx.nexum.app.core.offline.OfflineRuntime.clearPrivateData()
+                mx.nexum.app.core.push.PushSync.reset(context)
+            },
+            pausePushSync = { block -> mx.nexum.app.core.push.PushSync.exclusive(context, block) }
         )
     }
 
@@ -335,17 +338,26 @@ fun MainAppShell(
         openManualMovementDialog = true
     }
 
-    fun registerPushToken() {
-        scope.launch {
-            val token = PushTokenRegistrar.currentToken() ?: return@launch
-            notificationsViewModel.onIntent(NotificationsIntent.RegisterPushToken(token))
+    fun registerPushToken(reason: String) {
+        mx.nexum.app.core.push.PushSync.request(context, reason)
+    }
+
+    // Reconcilia el registro push cada vez que la app vuelve a primer plano (idempotente y deduplicado).
+    val lifecycleOwner = androidx.compose.ui.platform.LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_START && tokenStorage.current() != null) {
+                registerPushToken("app-start")
+            }
         }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
     val requestNotificationPermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) registerPushToken()
+        if (granted) registerPushToken("permission-granted")
     }
 
     LaunchedEffect(Unit) {
@@ -354,7 +366,7 @@ fun MainAppShell(
         val permissionGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
         if (permissionGranted) {
-            registerPushToken()
+            registerPushToken("session-start")
         } else {
             requestNotificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
@@ -454,9 +466,26 @@ fun MainAppShell(
                     if (m.kind == MutationKind.RECURRING_PAYMENT) recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
                 }
                 MutationKind.INCOME -> analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
-                MutationKind.CONTRIBUTION, MutationKind.GOAL -> if (m.source != "goals") goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                MutationKind.CONTRIBUTION, MutationKind.GOAL -> {
+                    if (m.source != "goals") goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                    if (m.kind == MutationKind.CONTRIBUTION) movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                }
+                MutationKind.CONNECTIVITY -> {
+                    analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                    budgetsViewModel.loadBudgets()
+                    movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                    goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                    recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
+                    remindersViewModel.loadReminders()
+                }
                 MutationKind.BUDGETS, MutationKind.RECURRING -> {}
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        mx.nexum.app.core.offline.OfflineRuntime.state.writeBlocked.collect {
+            Toast.makeText(context, mx.nexum.app.core.offline.OFFLINE_WRITE_MESSAGE, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -588,6 +617,8 @@ fun MainAppShell(
     Scaffold(
         modifier = modifier,
         bottomBar = {
+          Column {
+            OfflineNotice()
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shadowElevation = 16.dp,
@@ -620,6 +651,7 @@ fun MainAppShell(
                     NexumNavItem(MainTab.Analytics, selectedTab == MainTab.Analytics, { selectedTab = MainTab.Analytics }, Modifier.weight(1f))
                 }
             }
+          }
         }
     ) { innerPadding ->
         Box(
@@ -884,5 +916,27 @@ private fun NexumNavItem(
             maxLines = 1,
             overflow = TextOverflow.Clip
         )
+    }
+}
+
+/** Aviso discreto de modo sin conexión: solo lectura con los últimos datos disponibles. */
+@Composable
+private fun OfflineNotice() {
+    val status by mx.nexum.app.core.offline.OfflineRuntime.state.status.collectAsState()
+    if (!status.isOffline) return
+    val last = status.lastLiveSyncMillis?.let {
+        mx.nexum.app.core.ui.DateFormats.formatInstantDateTime(java.time.Instant.ofEpochMilli(it).toString())
+    }
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text("Sin conexión", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                "Estás consultando tus últimos datos disponibles." + (last?.let { " Actualizado: $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            if (status.hasMissingData) {
+                Text(mx.nexum.app.core.offline.OFFLINE_NO_DATA_MESSAGE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
     }
 }

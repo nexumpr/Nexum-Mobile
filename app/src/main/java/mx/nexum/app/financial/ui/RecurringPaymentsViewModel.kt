@@ -21,6 +21,8 @@ data class RecurringPaymentsUiState(
     val frequencies: List<mx.nexum.app.financial.data.dto.FrequencyDto> = emptyList(),
     val successCount: Int = 0,
     val errorMessage: String? = null,
+    /** Error de creación/edición: vive dentro del formulario y no contamina la lista. */
+    val formError: String? = null,
     val conflictMessage: String? = null,
     val detail: RecurringPaymentOleada2Dto? = null,
     val detailLoading: Boolean = false,
@@ -48,6 +50,7 @@ sealed interface RecurringPaymentsIntent : UiIntent {
     data class DeletePayment(val paymentId: String) : RecurringPaymentsIntent
     data class OpenDetail(val paymentId: String) : RecurringPaymentsIntent
     data object CloseDetail : RecurringPaymentsIntent
+    data object ClearFormError : RecurringPaymentsIntent
 }
 
 @Suppress("unused")
@@ -84,6 +87,7 @@ class RecurringPaymentsViewModel(
             is RecurringPaymentsIntent.RecordPayment -> recordPayment(intent.paymentId, intent.amount)
             is RecurringPaymentsIntent.DeletePayment -> deletePayment(intent.paymentId)
             is RecurringPaymentsIntent.OpenDetail -> openDetail(intent.paymentId)
+            RecurringPaymentsIntent.ClearFormError -> setState { copy(formError = null) }
             RecurringPaymentsIntent.CloseDetail -> setState { copy(detail = null, detailError = null, detailLoading = false) }
         }
     }
@@ -156,7 +160,7 @@ class RecurringPaymentsViewModel(
     ) {
         if (currentState.isSubmitting) return
         viewModelScope.launch {
-            setState { copy(isSubmitting = true, errorMessage = null) }
+            setState { copy(isSubmitting = true, formError = null) }
             when (
                 val validation = validateRecurringCreate(
                     name = name,
@@ -169,7 +173,7 @@ class RecurringPaymentsViewModel(
                 )
             ) {
                 is RecurringValidationResult.Invalid -> {
-                    setState { copy(isSubmitting = false, errorMessage = friendlyValidation(validation.message)) }
+                    setState { copy(isSubmitting = false, formError = friendlyValidation(validation.message)) }
                 }
                 is RecurringValidationResult.Valid -> {
                     val request = validation.request
@@ -184,7 +188,7 @@ class RecurringPaymentsViewModel(
                             loadPayments()
                         }
                         is AuthResult.Failure -> {
-                            setState { copy(isSubmitting = false, errorMessage = result.error.message) }
+                            setState { copy(isSubmitting = false, formError = friendlyValidation(result.error.message)) }
                         }
                     }
                 }
@@ -204,22 +208,27 @@ class RecurringPaymentsViewModel(
             val due = parseRecurringDate(nextDueDate.trim())
             when {
                 name.isBlank() || name.trim().length > 120 ->
-                    setState { copy(errorMessage = "El nombre debe tener entre 1 y 120 caracteres.") }
+                    setState { copy(formError = "El nombre debe tener entre 1 y 120 caracteres.") }
                 amount == null || amount.toBigDecimal().signum() <= 0 ->
-                    setState { copy(errorMessage = "Ingresa un monto mayor a 0 con hasta dos decimales.") }
+                    setState { copy(formError = "Ingresa un monto mayor a 0 con hasta dos decimales.") }
                 due == null ->
-                    setState { copy(errorMessage = "Ingresa la fecha con formato AAAA-MM-DD.") }
+                    setState { copy(formError = "Elige una fecha de vencimiento válida.") }
+                currentState.payments.firstOrNull { it.id == paymentId }?.let { p ->
+                    val start = parseRecurringDate(p.startDate.take(10))
+                    start != null && !RecurringSchedule.isCoherent(start, due, p.frequency)
+                } == true ->
+                    setState { copy(formError = RECURRING_INCOHERENT_MESSAGE) }
                 else -> doEdit(paymentId, name.trim(), amount, formatRecurringDate(due))
             }
         }
     }
 
     private suspend fun doEdit(paymentId: String, name: String, amount: String, dueDate: String) {
-        setState { copy(isSubmitting = true, errorMessage = null) }
+        setState { copy(isSubmitting = true, formError = null) }
         val ifMatch = resolveRecurringEtag(paymentId)
         if (ifMatch.isNullOrBlank()) {
             loadPayments()
-            setState { copy(isSubmitting = false, errorMessage = "No fue posible obtener la versión vigente del pago. Intenta de nuevo.") }
+            setState { copy(isSubmitting = false, formError = "No fue posible obtener la versión vigente del pago. Intenta de nuevo.") }
             return
         }
         val request = UpdateRecurringPaymentOleada2Request(name = name, amount = amount, nextDueDate = dueDate)
@@ -236,11 +245,11 @@ class RecurringPaymentsViewModel(
                     setState {
                         copy(
                             isSubmitting = false,
-                            errorMessage = "El pago fue modificado desde otro lugar. Se cargó la versión actual; revisa y vuelve a guardar."
+                            formError = "El pago fue modificado desde otro lugar. Se cargó la versión actual; revisa y vuelve a guardar."
                         )
                     }
                 } else {
-                    setState { copy(isSubmitting = false, errorMessage = result.error.message) }
+                    setState { copy(isSubmitting = false, formError = result.error.message) }
                 }
             }
         }
@@ -309,16 +318,15 @@ class RecurringPaymentsViewModel(
         raw.startsWith("name") -> "El nombre debe tener entre 1 y 120 caracteres."
         raw.startsWith("amount") -> "Ingresa un monto mayor a 0 con hasta dos decimales."
         raw.startsWith("startDate") -> "La fecha de inicio no es válida."
+        raw.contains("incoherent_schedule") -> if (raw.startsWith("dueDay")) "El día de vencimiento no coincide con la fecha elegida." else RECURRING_INCOHERENT_MESSAGE
         raw.startsWith("nextDueDate") -> "El próximo vencimiento debe ser igual o posterior al inicio."
         else -> "Revisa los datos del pago."
     }
 }
 
-/** Normaliza un importe escrito por el usuario a decimal exacto de dos posiciones (sin pasar por Double). */
-internal fun canonicalMoney(raw: String): String? {
-    val trimmed = raw.replace("$", "").trim()
-    // La coma solo se admite como separador de miles bien formado ("1,234.50"); "1,5" es ambiguo y se rechaza.
-    val cleaned = if (Regex("^[0-9]{1,3}(,[0-9]{3})+(\\.[0-9]{1,2})?$").matches(trimmed)) trimmed.replace(",", "") else trimmed
-    if (!Regex("^[0-9]{1,12}(\\.[0-9]{1,2})?$").matches(cleaned)) return null
-    return java.math.BigDecimal(cleaned).setScale(2).toPlainString()
-}
+/**
+ * Normaliza un importe escrito por el usuario a decimal exacto de dos posiciones (sin pasar por Double).
+ * Admite cero (p. ej. ahorro inicial 0.00); quien exige positivos lo valida aparte.
+ */
+internal fun canonicalMoney(raw: String): String? =
+    (mx.nexum.app.core.ui.MoneyInput.parse(raw, allowZero = true) as? mx.nexum.app.core.ui.MoneyParse.Valid)?.canonical
