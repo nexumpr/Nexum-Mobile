@@ -218,7 +218,9 @@ class V607VoiceMovementFlowTest {
     @Test
     fun movementInputValidatorAplicaDecimalExactoTipoCatalogoYFecha() {
         assertNull(MovementInputValidator.validateAmount("10.00"))
-        assertNotNull(MovementInputValidator.validateAmount("10.5"))
+        assertNull(MovementInputValidator.validateAmount("10.5"))
+        assertNull(MovementInputValidator.validateAmount("10"))
+        assertNotNull(MovementInputValidator.validateAmount("10.555"))
         assertNotNull(MovementInputValidator.validateAmount("0.00"))
         assertNotNull(MovementInputValidator.validateAmount("-5.00"))
         assertNull(MovementInputValidator.validateDescription("Gomitas"))

@@ -29,6 +29,8 @@ class NexumFirebaseMessagingService : FirebaseMessagingService() {
     override fun onNewToken(token: String) {
         super.onNewToken(token)
         // Coordinador único: si aún no hay sesión, el registro se completa al iniciar/restaurar sesión.
+        // Con la verificación de correo pendiente no se registra el dispositivo; se hará al entrar a la app.
+        if (!mx.nexum.app.auth.ui.VerifiedAccess.isVerified) return
         PushSync.request(applicationContext, "onNewToken")
     }
 

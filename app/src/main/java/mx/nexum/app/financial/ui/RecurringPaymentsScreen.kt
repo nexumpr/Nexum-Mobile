@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -88,6 +89,11 @@ fun RecurringPaymentsScreen(
     var startDate by remember { mutableStateOf(LocalDate.now()) }
     var nextDueDate by remember { mutableStateOf(startDate) }
     var datePickerTarget by remember { mutableStateOf<RecurringDateField?>(null) }
+    // Si la persona eligió el vencimiento, nunca se cambia en silencio: solo se marca como incoherente.
+    var nextDuePicked by remember { mutableStateOf(false) }
+    var editDueDate by remember { mutableStateOf<LocalDate?>(null) }
+    fun suggestDue(start: LocalDate, freq: String): LocalDate =
+        RecurringSchedule.suggestNext(start, freq, maxOf(LocalDate.now(), start)) ?: start
 
     Box(
         modifier = modifier
@@ -121,6 +127,8 @@ fun RecurringPaymentsScreen(
             }
             if (state.isLoading) {
                 NexumLoading(label = "Cargando pagos…")
+            } else if (state.payments.isEmpty() && state.errorMessage != null) {
+                // La consulta falló: no se afirma que no existan pagos.
             } else if (state.payments.isEmpty()) {
                 NexumEmptyState(
                     icon = TablerIcons.Repeat,
@@ -156,8 +164,8 @@ fun RecurringPaymentsScreen(
                         Text("Frecuencia: ${recurringFrequencyLabel(d.frequency)}", style = MaterialTheme.typography.bodyMedium)
                         FrequencySupport.monthlyEquivalent(d.amount, d.frequency)?.let { Text("Equivalente mensual estimado: ${formatMoney(it)}", style = MaterialTheme.typography.bodyMedium) }
                         Text("Tipo: ${recurringTypeLabel(d.type)}", style = MaterialTheme.typography.bodyMedium)
-                        Text("Inicio: ${d.startDate}", style = MaterialTheme.typography.bodySmall)
-                        Text("Próximo vencimiento: ${d.nextDueDate}", style = MaterialTheme.typography.bodySmall)
+                        Text("Inicio: ${mx.nexum.app.core.ui.DateFormats.formatCalendarDate(d.startDate)}", style = MaterialTheme.typography.bodySmall)
+                        Text("Próximo vencimiento: ${mx.nexum.app.core.ui.DateFormats.formatCalendarDate(d.nextDueDate)}", style = MaterialTheme.typography.bodySmall)
                         Text(if (d.active) "Estado: activo" else "Estado: pausado", style = MaterialTheme.typography.bodySmall)
                         if (state.detailLoading) Text("Consultando versión vigente…", style = MaterialTheme.typography.bodySmall)
                         state.detailError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -194,7 +202,7 @@ fun RecurringPaymentsScreen(
 
         // FAB to add real recurring payment
         FloatingActionButton(
-            onClick = { showAddDialog = true },
+            onClick = { onIntent(RecurringPaymentsIntent.ClearFormError); showAddDialog = true },
             shape = CircleShape,
             containerColor = MaterialTheme.colorScheme.primary,
             contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -214,6 +222,7 @@ fun RecurringPaymentsScreen(
                 frequencyInput = "monthly"
                 startDate = LocalDate.now()
                 nextDueDate = startDate
+                nextDuePicked = false
             }
             AlertDialog(
                 onDismissRequest = { if (!state.isSubmitting) showAddDialog = false },
@@ -238,28 +247,38 @@ fun RecurringPaymentsScreen(
                         NexumFrequencyChips(
                             catalog = state.frequencies,
                             selected = frequencyInput,
-                            onSelect = { frequencyInput = it },
+                            onSelect = {
+                                frequencyInput = it
+                                if (!nextDuePicked) nextDueDate = suggestDue(startDate, it)
+                            },
                             enabled = !state.isSubmitting
                         )
                         FrequencySupport.monthlyEquivalent(canonicalMoney(amountInput) ?: "", frequencyInput)?.let { eq ->
                             Text("Equivalente mensual estimado: ${formatMoney(eq)}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         RecurringReadOnlyDateField(
-                            label = "Fecha de inicio (YYYY-MM-DD)",
+                            label = "Fecha de inicio",
                             date = startDate,
                             onClick = { datePickerTarget = RecurringDateField.START }
                         )
                         RecurringReadOnlyDateField(
-                            label = "Próximo vencimiento (YYYY-MM-DD)",
+                            label = "Próximo vencimiento",
                             date = nextDueDate,
                             onClick = { datePickerTarget = RecurringDateField.NEXT_DUE }
                         )
-                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        val scheduleOk = RecurringSchedule.isCoherent(startDate, nextDueDate, frequencyInput)
+                        Text(
+                            if (scheduleOk) RecurringSchedule.ruleHint(frequencyInput) else RECURRING_INCOHERENT_MESSAGE,
+                            color = if (scheduleOk) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = !state.isSubmitting && conceptInput.isNotBlank() && amountInput.isNotBlank(),
+                        enabled = !state.isSubmitting && conceptInput.isNotBlank() && amountInput.isNotBlank() &&
+                            RecurringSchedule.isCoherent(startDate, nextDueDate, frequencyInput),
                         onClick = {
                             onIntent(
                                 RecurringPaymentsIntent.CreatePayment(
@@ -284,16 +303,28 @@ fun RecurringPaymentsScreen(
         }
 
         datePickerTarget?.let { target ->
+            val editing = editingPayment
+            val anchor = if (editing != null) parseRecurringDate(editing.startDate.take(10)) ?: LocalDate.now() else startDate
+            val freq = editing?.frequency ?: frequencyInput
             RecurringDatePickerDialog(
-                initialDate = if (target == RecurringDateField.START) startDate else nextDueDate,
-                minDate = if (target == RecurringDateField.NEXT_DUE) startDate else null,
+                initialDate = when {
+                    target == RecurringDateField.START -> startDate
+                    editing != null -> editDueDate ?: LocalDate.now()
+                    else -> nextDueDate
+                },
+                minDate = if (target == RecurringDateField.NEXT_DUE) anchor else null,
+                // Solo fechas compatibles con la frecuencia (calendario anclado en el inicio).
+                isSelectable = if (target == RecurringDateField.NEXT_DUE) { d -> RecurringSchedule.isCoherent(anchor, d, freq) } else null,
                 onDismiss = { datePickerTarget = null },
                 onDateSelected = { selected ->
                     if (target == RecurringDateField.START) {
                         startDate = selected
-                        if (nextDueDate.isBefore(selected)) nextDueDate = selected
+                        if (!nextDuePicked) nextDueDate = suggestDue(selected, frequencyInput)
+                    } else if (editing != null) {
+                        editDueDate = selected
                     } else {
                         nextDueDate = selected
+                        nextDuePicked = true
                     }
                     datePickerTarget = null
                 }
@@ -304,7 +335,7 @@ fun RecurringPaymentsScreen(
         editingPayment?.let { paymentToEdit ->
             var editName by remember { mutableStateOf(paymentToEdit.name) }
             var editAmount by remember { mutableStateOf(paymentToEdit.amount) }
-            var editDueDate by remember { mutableStateOf(paymentToEdit.nextDueDate) }
+            LaunchedEffect(paymentToEdit.id) { editDueDate = parseRecurringDate(paymentToEdit.nextDueDate.take(10)); onIntent(RecurringPaymentsIntent.ClearFormError) }
 
             NexumCloseOnSuccess(state.successCount) { editingPayment = null }
             AlertDialog(
@@ -328,25 +359,31 @@ fun RecurringPaymentsScreen(
                             modifier = Modifier.fillMaxWidth()
                         )
                         OutlinedTextField(
-                            value = editDueDate,
-                            onValueChange = { editDueDate = it },
-                            label = { Text("Próximo vencimiento (AAAA-MM-DD)") },
+                            value = editDueDate?.let { mx.nexum.app.core.ui.DateFormats.formatCalendarDate(it) }.orEmpty(),
+                            onValueChange = {},
+                            label = { Text("Próximo vencimiento") },
+                            readOnly = true,
                             singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            trailingIcon = { IconButton(onClick = { datePickerTarget = RecurringDateField.NEXT_DUE }) { Icon(Icons.Default.DateRange, contentDescription = "Seleccionar fecha") } },
+                            modifier = Modifier.fillMaxWidth().clickable { datePickerTarget = RecurringDateField.NEXT_DUE }
                         )
-                        state.errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                        Text(
+                            "La frecuencia (${recurringFrequencyLabel(paymentToEdit.frequency)}) no se puede cambiar. " + RecurringSchedule.ruleHint(paymentToEdit.frequency),
+                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        state.formError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
                     }
                 },
                 confirmButton = {
                     Button(
-                        enabled = !state.isSubmitting && editName.isNotBlank() && editAmount.isNotBlank(),
+                        enabled = !state.isSubmitting && editName.isNotBlank() && editAmount.isNotBlank() && editDueDate != null,
                         onClick = {
                             onIntent(
                                 RecurringPaymentsIntent.EditPayment(
                                     paymentId = paymentToEdit.id,
                                     name = editName.trim(),
                                     amount = editAmount.trim(),
-                                    nextDueDate = editDueDate.trim(),
+                                    nextDueDate = formatRecurringDate(editDueDate ?: LocalDate.now()),
                                     version = paymentToEdit.version
                                 )
                             )
@@ -424,7 +461,7 @@ private fun RecurringPaymentCard(
                     )
                     if (payment.nextDueDate.isNotBlank()) {
                         Text(
-                            text = "Próximo: ${payment.nextDueDate.take(10)}",
+                            text = "Próximo: ${mx.nexum.app.core.ui.DateFormats.formatCalendarDate(payment.nextDueDate)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -492,7 +529,7 @@ private fun RecurringReadOnlyDateField(
     onClick: () -> Unit
 ) {
     OutlinedTextField(
-        value = formatRecurringDate(date),
+        value = mx.nexum.app.core.ui.DateFormats.formatCalendarDate(date),
         onValueChange = {},
         label = { Text(label) },
         readOnly = true,
@@ -516,14 +553,21 @@ private fun RecurringReadOnlyDateField(
 private fun RecurringDatePickerDialog(
     initialDate: LocalDate,
     minDate: LocalDate?,
+    isSelectable: ((LocalDate) -> Boolean)? = null,
     onDismiss: () -> Unit,
     onDateSelected: (LocalDate) -> Unit
 ) {
     val state = rememberDatePickerState(
-        initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli()
+        initialSelectedDateMillis = initialDate.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(),
+        selectableDates = object : androidx.compose.material3.SelectableDates {
+            override fun isSelectableDate(utcTimeMillis: Long): Boolean {
+                val d = datePickerMillisToLocalDate(utcTimeMillis)
+                return (minDate == null || !d.isBefore(minDate)) && (isSelectable?.invoke(d) ?: true)
+            }
+        }
     )
     val selectedDate = state.selectedDateMillis?.let(::datePickerMillisToLocalDate)
-    val canConfirm = minDate == null || selectedDate == null || !selectedDate.isBefore(minDate)
+    val canConfirm = selectedDate != null && (minDate == null || !selectedDate.isBefore(minDate)) && (isSelectable?.invoke(selectedDate) ?: true)
     DatePickerDialog(
         onDismissRequest = onDismiss,
         confirmButton = {

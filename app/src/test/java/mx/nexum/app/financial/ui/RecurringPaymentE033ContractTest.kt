@@ -49,7 +49,7 @@ class RecurringPaymentE033ContractTest {
             currency = "MXN",
             frequency = "weekly",
             startDate = "2026-11-28",
-            nextDueDate = "2026-12-28",
+            nextDueDate = "2026-12-26",
             type = "expense"
         )
         assertTrue(weekly is RecurringValidationResult.Valid)
@@ -60,7 +60,7 @@ class RecurringPaymentE033ContractTest {
             rawAmount = "900.00",
             currency = "MXN",
             frequency = "monthly",
-            startDate = "2026-11-28",
+            startDate = "2026-10-31",
             nextDueDate = "2026-12-31",
             type = "expense"
         )

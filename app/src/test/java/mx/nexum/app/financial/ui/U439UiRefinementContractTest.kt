@@ -57,7 +57,8 @@ class U439UiRefinementContractTest {
 
         assertTrue(ui("NexumTopBar.kt").contains("substringBefore(' ')"))
         assertTrue(home.contains("overflow = TextOverflow.Ellipsis"))
-        assertTrue(home.contains("text = \"SALDO NETO DEL PERIODO\""))
+        assertTrue(home.contains("Disponible estimado"))
+        assertTrue(home.contains("Ver saldo neto real"))
         assertTrue(home.contains("Text(title,"))
         assertFalse(home.contains("\"V6\""))
         assertFalse(home.contains("LCD_VIEWFINDER"))

@@ -19,6 +19,7 @@ class MainActivity : ComponentActivity() {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         }
         enableEdgeToEdge()
+        mx.nexum.app.core.offline.OfflineRuntime.init(applicationContext)
         NexumPushChannel.ensure(this)
         mx.nexum.app.core.push.PushIntentBus.fromIntent(intent)
         val prefs = getSharedPreferences("nexum_theme_prefs", MODE_PRIVATE)

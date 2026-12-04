@@ -52,6 +52,56 @@ internal fun isValidRecurringDueDay(
     dueDay: Int?
 ): Boolean = dueDay == recurringDueDay(frequency, nextDueDate)
 
+/** Calendario de recurrentes: replica la regla del backend (ocurrencias ancladas en startDate, con recorte a fin de mes). */
+internal object RecurringSchedule {
+    private val MONTHS = mapOf("monthly" to 1, "bimonthly" to 2, "quarterly" to 3, "semiannual" to 6, "annual" to 12)
+
+    private fun stepDays(frequency: String): Int? = when (frequency) { "weekly" -> 7; "fortnightly" -> 14; else -> null }
+
+    /** Ocurrencia número [n] (0 = la fecha de inicio) o null si la frecuencia no es válida. */
+    fun occurrence(start: LocalDate, frequency: String, n: Int): LocalDate? {
+        stepDays(frequency)?.let { return start.plusDays((it * n).toLong()) }
+        val months = MONTHS[frequency] ?: return null
+        // plusMonths recorta al último día del mes destino (28/29 feb) y se calcula siempre desde el inicio.
+        return start.plusMonths((months * n).toLong())
+    }
+
+    fun isCoherent(start: LocalDate, next: LocalDate, frequency: String): Boolean {
+        if (next.isBefore(start)) return false
+        stepDays(frequency)?.let { return java.time.temporal.ChronoUnit.DAYS.between(start, next) % it == 0L }
+        val months = MONTHS[frequency] ?: return false
+        val estimated = ((next.year - start.year) * 12 + next.monthValue - start.monthValue) / months
+        return (estimated - 1..estimated + 1).any { it >= 0 && occurrence(start, frequency, it) == next }
+    }
+
+    /** Primera ocurrencia que no sea anterior a [from] (o la fecha de inicio si aún no llega). */
+    fun suggestNext(start: LocalDate, frequency: String, from: LocalDate): LocalDate? {
+        if (!from.isAfter(start)) return start
+        var n = 0
+        while (n < 5000) {
+            val d = occurrence(start, frequency, n) ?: return null
+            if (!d.isBefore(from)) return d
+            n++
+        }
+        return null
+    }
+
+    /** Explicación breve de la regla, en español, para el usuario. */
+    fun ruleHint(frequency: String): String = when (frequency) {
+        "weekly" -> "Debe caer cada 7 días a partir de la fecha de inicio."
+        "fortnightly" -> "Debe caer cada 14 días a partir de la fecha de inicio."
+        "monthly" -> "Debe caer el mismo día de cada mes a partir del inicio."
+        "bimonthly" -> "Debe caer el mismo día cada 2 meses a partir del inicio."
+        "quarterly" -> "Debe caer el mismo día cada 3 meses a partir del inicio."
+        "semiannual" -> "Debe caer el mismo día cada 6 meses a partir del inicio."
+        "annual" -> "Debe caer el mismo día cada año a partir del inicio."
+        else -> ""
+    }
+}
+
+internal const val RECURRING_INCOHERENT_MESSAGE =
+    "El próximo vencimiento no coincide con la frecuencia seleccionada. Elige una fecha válida."
+
 internal sealed interface RecurringValidationResult {
     data class Valid(val request: CreateRecurringPaymentOleada2Request) : RecurringValidationResult
     data class Invalid(val message: String) : RecurringValidationResult
@@ -87,6 +137,9 @@ internal fun validateRecurringCreate(
         ?: return RecurringValidationResult.Invalid("nextDueDate: debe tener formato YYYY-MM-DD")
     if (next.isBefore(start)) {
         return RecurringValidationResult.Invalid("nextDueDate: debe ser igual o posterior a startDate")
+    }
+    if (!RecurringSchedule.isCoherent(start, next, frequency)) {
+        return RecurringValidationResult.Invalid("nextDueDate: incoherent_schedule")
     }
     return RecurringValidationResult.Valid(
         CreateRecurringPaymentOleada2Request(

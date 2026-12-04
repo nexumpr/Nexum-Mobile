@@ -142,8 +142,11 @@ class V606GoalContributionFlowTest {
     @Test
     fun validacionDecimalExactaYAsignaciones() {
         assertNull(GoalContributionValidator.validate("100.00", listOf(GoalAllocationDto("g1", "100.00"))))
-        assertNotNull(GoalContributionValidator.validate("100", listOf(GoalAllocationDto("g1", "100.00"))))
-        assertNotNull(GoalContributionValidator.validate("100.0", listOf(GoalAllocationDto("g1", "100.00"))))
+        // Enteros y un decimal se aceptan (se normalizan a dos decimales antes de enviar).
+        assertNull(GoalContributionValidator.validate("100", listOf(GoalAllocationDto("g1", "100.00"))))
+        assertNull(GoalContributionValidator.validate("100.5", listOf(GoalAllocationDto("g1", "100.50"))))
+        assertNotNull(GoalContributionValidator.validate("0", listOf(GoalAllocationDto("g1", "0.00"))))
+        assertNotNull(GoalContributionValidator.validate("-5", listOf(GoalAllocationDto("g1", "5.00"))))
         assertNotNull(GoalContributionValidator.validate("100.001", listOf(GoalAllocationDto("g1", "100.001"))))
         assertNotNull(GoalContributionValidator.validate("100.00", emptyList()))
         assertNotNull(
@@ -160,7 +163,8 @@ class V606GoalContributionFlowTest {
             )
         )
         assertEquals(10000L, GoalContributionValidator.cents("100.00"))
-        assertNull(GoalContributionValidator.cents("100"))
+        assertEquals(10000L, GoalContributionValidator.cents("100"))
+        assertNull(GoalContributionValidator.cents("100.001"))
     }
 
     @Test
@@ -308,6 +312,131 @@ class V606GoalContributionFlowTest {
         assertTrue(screenSource.contains("enabled = state.canConfirmContribution"))
         assertTrue(screenSource.contains("GoalsIntent.ConfirmContribution"))
         assertTrue(screenSource.contains("GoalsIntent.PreviewContribution"))
-        assertTrue(screenSource.contains("preview.canCommit"))
+        assertTrue(screenSource.contains("ContributionPreviewCard"))
+    }
+
+    private fun selectAndType(viewModel: GoalsViewModel, goalId: String?, amount: String) {
+        viewModel.onIntent(GoalsIntent.OpenContributionDialog(goalId))
+        testDispatcher.scheduler.advanceUntilIdle()
+        if (goalId == null) viewModel.onIntent(GoalsIntent.SelectContributionGoal("g1"))
+        viewModel.onIntent(GoalsIntent.UpdateContributionAmount(amount))
+        testDispatcher.scheduler.advanceUntilIdle()
+    }
+
+    @Test
+    fun selectorDeMetaYEnteroSeNormalizanADosDecimalesEnVistaPreviaYConfirmacion() = runTest {
+        val previewCalls = mutableListOf<Pair<String, List<GoalAllocationDto>>>()
+        val createCalls = mutableListOf<Pair<String, String>>()
+        val viewModel = GoalsViewModel(ports(previewCalls = previewCalls, createCalls = createCalls))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        selectAndType(viewModel, null, "500")
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("500.00", previewCalls.single().first)
+        assertEquals(listOf(GoalAllocationDto("g1", "500.00")), previewCalls.single().second)
+        assertNull(viewModel.currentState.contributionValidationError)
+        assertTrue(viewModel.currentState.canConfirmContribution)
+
+        viewModel.onIntent(GoalsIntent.ConfirmContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, createCalls.size)
+        assertFalse(viewModel.currentState.showContributionDialog)
+    }
+
+    @Test
+    fun importeConUnDecimalSeNormalizaYMetaPreseleccionadaSeConserva() = runTest {
+        val previewCalls = mutableListOf<Pair<String, List<GoalAllocationDto>>>()
+        val viewModel = GoalsViewModel(ports(previewCalls = previewCalls))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        selectAndType(viewModel, "g1", "100.5")
+        assertEquals(setOf("g1"), viewModel.currentState.contributionAllocations.keys)
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("100.50", previewCalls.single().first)
+    }
+
+    @Test
+    fun sinMetaOImporteInvalidoNoLlamaAlBackendYConservaLoEscrito() = runTest {
+        val previewCalls = mutableListOf<Pair<String, List<GoalAllocationDto>>>()
+        val viewModel = GoalsViewModel(ports(previewCalls = previewCalls))
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        selectAndType(viewModel, null, "10.999")
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("El monto admite como máximo dos decimales.", viewModel.currentState.contributionValidationError)
+        assertEquals("10.999", viewModel.currentState.contributionAmount)
+
+        viewModel.onIntent(GoalsIntent.OpenContributionDialog(null))
+        viewModel.onIntent(GoalsIntent.UpdateContributionAmount("50"))
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals("Selecciona la meta de destino.", viewModel.currentState.contributionValidationError)
+        assertTrue(previewCalls.isEmpty())
+    }
+
+    @Test
+    fun errorTemporalDeConfirmacionConservaImporteMetaYClaveDeIdempotencia() = runTest {
+        val createCalls = mutableListOf<Pair<String, String>>()
+        var fail = true
+        val viewModel = GoalsViewModel(
+            ports(
+                createCalls = createCalls,
+                createResult = {
+                    if (fail) AuthResult.Failure(AuthError(AuthErrorKind.NETWORK, "Sin conexión.", retryable = true))
+                    else AuthResult.Success(contribution(it))
+                }
+            )
+        )
+        testDispatcher.scheduler.advanceUntilIdle()
+        selectAndType(viewModel, "g1", "250")
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        viewModel.onIntent(GoalsIntent.ConfirmContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        assertTrue(viewModel.currentState.showContributionDialog)
+        assertEquals("250", viewModel.currentState.contributionAmount)
+        assertEquals("Sin conexión.", viewModel.currentState.contributionError)
+        assertEquals(1, createCalls.size)
+        assertFalse(createCalls.single().second.isBlank())
+    }
+
+    @Test
+    fun dobleConfirmacionSoloCreaUnaAportacion() = runTest {
+        val createCalls = mutableListOf<Pair<String, String>>()
+        val viewModel = GoalsViewModel(ports(createCalls = createCalls))
+        testDispatcher.scheduler.advanceUntilIdle()
+        selectAndType(viewModel, "g1", "100")
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+
+        viewModel.onIntent(GoalsIntent.ConfirmContribution)
+        viewModel.onIntent(GoalsIntent.ConfirmContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertEquals(1, createCalls.size)
+    }
+
+    @Test
+    fun cambiarMontoOMetaInvalidaLaVistaPreviaYExigeNuevaValidacion() = runTest {
+        val viewModel = GoalsViewModel(ports())
+        testDispatcher.scheduler.advanceUntilIdle()
+        selectAndType(viewModel, "g1", "100")
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.currentState.canConfirmContribution)
+
+        viewModel.onIntent(GoalsIntent.UpdateContributionAmount("120"))
+        assertNull(viewModel.currentState.contributionPreview)
+        assertFalse(viewModel.currentState.canConfirmContribution)
+
+        viewModel.onIntent(GoalsIntent.PreviewContribution)
+        testDispatcher.scheduler.advanceUntilIdle()
+        assertTrue(viewModel.currentState.canConfirmContribution)
+        viewModel.onIntent(GoalsIntent.SelectContributionGoal("g1"))
+        assertNull(viewModel.currentState.contributionPreview)
+        assertFalse(viewModel.currentState.canConfirmContribution)
     }
 }

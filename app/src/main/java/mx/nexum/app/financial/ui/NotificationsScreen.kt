@@ -1,5 +1,6 @@
 package mx.nexum.app.financial.ui
 
+import compose.icons.tablericons.Checks
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,9 +82,11 @@ fun NotificationsScreen(
                     )
                 }
                 if (state.notifications.isNotEmpty() && (state.unreadCount > 0 || state.notifications.any { !it.isRead })) {
-                    TextButton(onClick = { onIntent(NotificationsIntent.MarkAllRead) }) {
-                        Text("Marcar leídas", style = MaterialTheme.typography.labelLarge)
-                    }
+                    mx.nexum.app.core.ui.NexumSecondaryCompactButton(
+                        text = "Marcar leídas",
+                        icon = TablerIcons.Checks,
+                        onClick = { onIntent(NotificationsIntent.MarkAllRead) }
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))

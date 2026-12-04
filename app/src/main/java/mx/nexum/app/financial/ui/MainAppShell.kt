@@ -254,6 +254,7 @@ fun MainAppShell(
             onLocalCleanup = {
                 (context.applicationContext as? DefaultAppContainer)?.cacheManager?.clearAll()
                 streakStore.clear()
+                mx.nexum.app.core.offline.OfflineRuntime.clearPrivateData()
                 mx.nexum.app.core.push.PushSync.reset(context)
             },
             pausePushSync = { block -> mx.nexum.app.core.push.PushSync.exclusive(context, block) }
@@ -465,9 +466,26 @@ fun MainAppShell(
                     if (m.kind == MutationKind.RECURRING_PAYMENT) recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
                 }
                 MutationKind.INCOME -> analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
-                MutationKind.CONTRIBUTION, MutationKind.GOAL -> if (m.source != "goals") goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                MutationKind.CONTRIBUTION, MutationKind.GOAL -> {
+                    if (m.source != "goals") goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                    if (m.kind == MutationKind.CONTRIBUTION) movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                }
+                MutationKind.CONNECTIVITY -> {
+                    analyticsViewModel.onIntent(AnalyticsIntent.LoadAnalytics)
+                    budgetsViewModel.loadBudgets()
+                    movementsViewModel.onIntent(MovementsListIntent.LoadMovements)
+                    goalsViewModel.onIntent(GoalsIntent.LoadGoals)
+                    recurringViewModel.onIntent(RecurringPaymentsIntent.LoadPayments)
+                    remindersViewModel.loadReminders()
+                }
                 MutationKind.BUDGETS, MutationKind.RECURRING -> {}
             }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        mx.nexum.app.core.offline.OfflineRuntime.state.writeBlocked.collect {
+            Toast.makeText(context, mx.nexum.app.core.offline.OFFLINE_WRITE_MESSAGE, Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -599,6 +617,8 @@ fun MainAppShell(
     Scaffold(
         modifier = modifier,
         bottomBar = {
+          Column {
+            OfflineNotice()
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shadowElevation = 16.dp,
@@ -631,6 +651,7 @@ fun MainAppShell(
                     NexumNavItem(MainTab.Analytics, selectedTab == MainTab.Analytics, { selectedTab = MainTab.Analytics }, Modifier.weight(1f))
                 }
             }
+          }
         }
     ) { innerPadding ->
         Box(
@@ -895,5 +916,27 @@ private fun NexumNavItem(
             maxLines = 1,
             overflow = TextOverflow.Clip
         )
+    }
+}
+
+/** Aviso discreto de modo sin conexión: solo lectura con los últimos datos disponibles. */
+@Composable
+private fun OfflineNotice() {
+    val status by mx.nexum.app.core.offline.OfflineRuntime.state.status.collectAsState()
+    if (!status.isOffline) return
+    val last = status.lastLiveSyncMillis?.let {
+        mx.nexum.app.core.ui.DateFormats.formatInstantDateTime(java.time.Instant.ofEpochMilli(it).toString())
+    }
+    Surface(color = MaterialTheme.colorScheme.secondaryContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+            Text("Sin conexión", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            Text(
+                "Estás consultando tus últimos datos disponibles." + (last?.let { " Actualizado: $it" } ?: ""),
+                style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer
+            )
+            if (status.hasMissingData) {
+                Text(mx.nexum.app.core.offline.OFFLINE_NO_DATA_MESSAGE, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSecondaryContainer)
+            }
+        }
     }
 }

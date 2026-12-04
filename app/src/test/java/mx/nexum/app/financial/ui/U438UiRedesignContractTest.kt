@@ -51,7 +51,8 @@ class U438UiRedesignContractTest {
 
         assertTrue(ui("NexumTopBar.kt").contains("Hola, "))
         assertTrue(home.contains("overflow = TextOverflow.Ellipsis"))
-        assertTrue(home.contains("text = \"SALDO NETO DEL PERIODO\""))
+        assertTrue(home.contains("Disponible estimado"))
+        assertTrue(home.contains("Ver saldo neto real"))
         assertTrue(home.contains("verticalScroll(rememberScrollState())"))
         assertFalse(home.contains("\"V6\""))
         assertTrue(home.contains("Registrar por voz"))

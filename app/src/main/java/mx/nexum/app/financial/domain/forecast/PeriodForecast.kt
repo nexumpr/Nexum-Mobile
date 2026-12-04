@@ -95,9 +95,10 @@ object PeriodForecastEngine {
 
         val incomes = inPeriod.filter { it.type.equals("income", true) }
         val registeredIncome = incomes.fold(BigDecimal.ZERO) { a, m -> a + amountOf(m) }
-        // Un ingreso por exactamente el importe habitual se considera el salario ya recibido: no se cuenta dos veces.
-        val salaryMatch = habitual?.let { h -> incomes.firstOrNull { it.amount.toBigDecimalOrNull()?.compareTo(h) == 0 } }
-        val extraIncome = if (salaryMatch != null) registeredIncome - (habitual ?: BigDecimal.ZERO) else registeredIncome
+        // El contrato (E027) no distingue el salario de otros ingresos: todo ingreso registrado se trata como adicional
+        // al ingreso habitual configurado. Sin heurísticas por nombre o importe; si el usuario registra también su
+        // salario como movimiento, este se sumará (limitación contractual documentada).
+        val extraIncome = registeredIncome
 
         val expenses = inPeriod.filter { it.type.equals("expense", true) }
         val paidFixedMovements = expenses.filter { it.recurringPaymentId != null }
@@ -166,6 +167,8 @@ object PeriodForecastEngine {
             }
             pages++
         } while (cursor != null && pages < 30)
+        // Un historial truncado daría un disponible falso: se reporta como dato no disponible.
+        if (cursor != null) return AuthResult.Failure(mx.nexum.app.auth.data.AuthError(mx.nexum.app.auth.data.AuthErrorKind.UNKNOWN, "No se pudo leer todo el historial del periodo."))
         return AuthResult.Success(compute(period, zone, configuredIncomeAmount, configuredIncomeFrequency, rules, all))
     }
 }

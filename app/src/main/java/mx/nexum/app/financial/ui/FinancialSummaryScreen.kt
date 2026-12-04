@@ -18,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -89,7 +91,7 @@ fun FinancialSummaryScreen(
                 state.isLoading && state.summary == null -> NexumLoading(label = "Cargando tu resumen…")
                 state.errorMessage != null && state.summary == null -> NexumErrorState(message = state.errorMessage, onRetry = onRetry)
                 state.summary == null -> NexumErrorState(message = "Aún no hay un resumen disponible.", onRetry = onRetry)
-                else -> { BalanceCard(state); state.forecast?.let { ForecastCard(it) } }
+                else -> BalanceCard(state)
             }
 
             Spacer(Modifier.height(14.dp))
@@ -184,37 +186,62 @@ private fun DemoBanner(scope: String, guest: Boolean, onCreate: () -> Unit, onEx
 @Composable
 private fun BalanceCard(state: FinancialSummaryUiState) {
     val s = state.summary ?: return
+    val forecast = state.forecast
+    var showNet by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    fun money(v: BigDecimal?) = v?.let(::formatMoney) ?: "—"
+    val monthLabel = (forecast?.period ?: state.period?.let { runCatching { java.time.YearMonth.parse(it) }.getOrNull() })
+        ?.let { ym ->
+            val month = ym.month.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale("es", "MX"))
+            "${month.replaceFirstChar { it.uppercase() }} de ${ym.year}"
+        }
     NexumHeroCard {
         Column(Modifier.fillMaxWidth()) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "SALDO NETO DEL PERIODO" + (state.period?.let { " · $it" } ?: ""),
-                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.2.sp),
-                        color = Color.White.copy(alpha = 0.72f)
-                    )
+                    Text("Disponible estimado", style = MaterialTheme.typography.labelLarge, color = Color.White.copy(alpha = 0.8f))
+                    monthLabel?.let { Text(it, style = MaterialTheme.typography.labelMedium, color = Color.White.copy(alpha = 0.7f)) }
                     Spacer(Modifier.height(6.dp))
-                    Text((s.netAmount?.let(::formatMoney) ?: "—"), style = MaterialTheme.typography.displayMedium.copy(fontSize = 36.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(money(forecast?.estimatedAvailable), style = MaterialTheme.typography.displayMedium.copy(fontSize = 38.sp), color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 NexumPill(text = s.currency ?: "MXN", color = NexumAmber)
             }
             Spacer(Modifier.height(16.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BalanceCell("Ingresos reales", (s.incomeAmount?.let(::formatMoney) ?: "—"), Modifier.weight(1f))
-                BalanceCell("Gastos registrados", (s.expensesAmount?.let(::formatMoney) ?: "—"), Modifier.weight(1f))
-            }
-            Spacer(Modifier.height(10.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                BalanceCell("Ahorro", (s.savingsAmount?.let(::formatMoney) ?: "—"), Modifier.weight(1f))
-                BalanceCell(
-                    "Pagos programados",
-                    state.scheduledPaymentsTotal?.toBigDecimalOrNull()?.let(::formatMoney) ?: "—",
-                    Modifier.weight(1f)
+            if (forecast == null) {
+                Text(
+                    "Aún no podemos calcular tu disponible. Revisa tu ingreso habitual y tu conexión.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.8f)
                 )
-            }
-            state.configuredIncome?.toBigDecimalOrNull()?.let {
+            } else {
+                val income = forecast.habitualIncome?.plus(forecast.extraIncome)
+                val obligatory = forecast.pendingFixed?.plus(forecast.paidFixed)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    BalanceCell("Ingreso mensual", money(income), Modifier.weight(1f))
+                    BalanceCell("Obligatorios", money(obligatory), Modifier.weight(1f))
+                }
                 Spacer(Modifier.height(10.dp))
-                Text("Ingreso habitual configurado: ${formatMoney(it)}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.72f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    BalanceCell("Otros gastos", money(forecast.otherExpenses), Modifier.weight(1f))
+                    BalanceCell("Reservado para metas", money(forecast.savings), Modifier.weight(1f))
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            TextButton(onClick = { showNet = !showNet }, contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)) {
+                Text(if (showNet) "Ocultar saldo neto real" else "Ver saldo neto real", color = Color.White.copy(alpha = 0.85f), style = MaterialTheme.typography.labelMedium)
+            }
+            if (showNet) {
+                Text("Saldo neto real · ${state.period ?: ""}", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.7f))
+                Text(s.netAmount?.let(::formatMoney) ?: "—", style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.ExtraBold), color = Color.White)
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    BalanceCell("Ingresos reales", s.incomeAmount?.let(::formatMoney) ?: "—", Modifier.weight(1f))
+                    BalanceCell("Gastos registrados", s.expensesAmount?.let(::formatMoney) ?: "—", Modifier.weight(1f))
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    BalanceCell("Ahorro", s.savingsAmount?.let(::formatMoney) ?: "—", Modifier.weight(1f))
+                    BalanceCell("Pagos programados", state.scheduledPaymentsTotal?.toBigDecimalOrNull()?.let(::formatMoney) ?: "—", Modifier.weight(1f))
+                }
             }
         }
     }
@@ -237,13 +264,13 @@ private fun QuickCard(title: String, subtitle: String, icon: ImageVector, primar
             .clip(RoundedCornerShape(18.dp))
             .background(bg)
             .clickable(onClick = onClick)
-            .padding(14.dp),
+            .padding(12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        androidx.compose.material3.Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(24.dp))
-        Column {
-            Text(title, color = fg, style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        androidx.compose.material3.Icon(icon, contentDescription = null, tint = fg, modifier = Modifier.size(20.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = fg, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold), maxLines = 2, overflow = TextOverflow.Ellipsis)
             Text(subtitle, color = fg.copy(alpha = 0.78f), style = MaterialTheme.typography.labelSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
@@ -256,7 +283,7 @@ private fun SectionHeader(kicker: String, title: String, action: String, onActio
             Text(kicker.uppercase(), style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.ExtraBold), color = MaterialTheme.colorScheme.primary)
             Text(title, style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.ExtraBold), color = MaterialTheme.colorScheme.onBackground)
         }
-        TextButton(onClick = onAction) { Text(action) }
+        mx.nexum.app.core.ui.NexumTertiaryCompactButton(text = action, onClick = onAction)
     }
 }
 
@@ -281,7 +308,7 @@ private fun MovementPreviewRow(m: MovementOleada2Dto, onOpen: () -> Unit) {
     val amount = m.amount.toBigDecimalOrNull()
     PlainRow(
         title = m.description.ifBlank { CategoryLabelFormatter.format(m.categoryId) },
-        subtitle = CategoryLabelFormatter.format(m.categoryId) + " · " + m.occurredAt.take(10),
+        subtitle = CategoryLabelFormatter.format(m.categoryId) + " · " + mx.nexum.app.core.ui.DateFormats.formatInstantDate(m.occurredAt),
         trailing = amount?.let { (if (income) "+" else if (saving) "" else "−") + formatMoney(it.abs()) } ?: "—",
         accent = when {
             saving -> MaterialTheme.colorScheme.tertiary
@@ -308,7 +335,7 @@ private fun TipCard(title: String, reason: String, disclaimer: String, onMore: (
             Text(title, style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold))
             Text(reason, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Text(disclaimer, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            TextButton(onClick = onMore) { Text("Ver análisis") }
+            mx.nexum.app.core.ui.NexumTertiaryCompactButton(text = "Ver análisis", onClick = onMore)
         }
     }
 }
@@ -340,33 +367,5 @@ private fun FinancialSummaryDarkPreview() {
                 )
             )
         )
-    }
-}
-
-@Composable
-private fun ForecastCard(f: mx.nexum.app.financial.domain.forecast.PeriodForecast) {
-    fun money(v: BigDecimal?) = v?.let(::formatMoney) ?: "—"
-    val pendingCount = f.commitments.count { !it.isPaid && it.rule.type.equals("expense", true) }
-    NexumCard(modifier = Modifier.padding(top = 12.dp)) {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("DISPONIBLE MENSUAL ESTIMADO · ${f.period}", style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.sp, fontWeight = FontWeight.ExtraBold), color = MaterialTheme.colorScheme.primary)
-            Text(money(f.estimatedAvailable), style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.ExtraBold), color = if (f.estimatedAvailable != null && f.estimatedAvailable.signum() < 0) NexumCoral else MaterialTheme.colorScheme.onSurface)
-            ForecastLine("Ingreso habitual", money(f.habitualIncome))
-            ForecastLine("Ingresos registrados", money(f.registeredIncome))
-            if (f.extraIncome.signum() != 0) ForecastLine("  · adicionales", money(f.extraIncome))
-            ForecastLine("Gastos fijos pendientes" + if (pendingCount > 0) " ($pendingCount)" else "", "−" + money(f.pendingFixed))
-            ForecastLine("Gastos pagados (fijos)", "−" + money(f.paidFixed))
-            ForecastLine("Otros gastos", "−" + money(f.otherExpenses))
-            ForecastLine("Ahorros", "−" + money(f.savings))
-            Text("Estimación: ingreso habitual + adicionales − compromisos, gastos y ahorros del periodo. El saldo neto confirmado por el servidor está arriba.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun ForecastLine(label: String, value: String) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.weight(1f))
-        Text(value, style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Bold), maxLines = 1)
     }
 }

@@ -28,6 +28,8 @@ data class RegisterUiState(
     val noticeError: String? = null,
     val isLoading: Boolean = false,
     val isSuccess: Boolean = false,
+    /** E010 aceptó la solicitud de correo tras el registro (no implica correo verificado). */
+    val verificationRequested: Boolean = false,
     val nameError: String? = null,
     val emailError: String? = null,
     val passwordError: String? = null,

@@ -1,5 +1,9 @@
 package mx.nexum.app.financial.ui
 
+import compose.icons.TablerIcons
+import compose.icons.tablericons.ArrowsMaximize
+import compose.icons.tablericons.CalendarEvent
+import compose.icons.tablericons.Calendar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -95,11 +99,17 @@ fun AnalyticsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                TextButton(onClick = { showMonthPicker = true }) {
-                    Text(if (state.period in periods) "Elegir otro mes" else "Mes: ${periodLabel(state.period)}")
-                }
+                mx.nexum.app.core.ui.NexumSecondaryCompactButton(
+                    text = if (state.period in periods) "Elegir otro mes" else "Mes: ${periodLabel(state.period)}",
+                    icon = TablerIcons.Calendar,
+                    onClick = { showMonthPicker = true }
+                )
                 if (state.period != periods.last()) {
-                    TextButton(onClick = { onIntent(AnalyticsIntent.PeriodChanged(periods.last())) }) { Text("Volver al mes actual") }
+                    mx.nexum.app.core.ui.NexumTertiaryCompactButton(
+                        text = "Mes actual",
+                        icon = TablerIcons.CalendarEvent,
+                        onClick = { onIntent(AnalyticsIntent.PeriodChanged(periods.last())) }
+                    )
                 }
             }
             if (showMonthPicker) {
@@ -222,21 +232,20 @@ private fun CategoryBarChartCard(
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
                     color = MaterialTheme.colorScheme.secondary
                 )
-                TextButton(onClick = onExpand) {
-                    Text(text = "Ampliar", style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary)
-                }
+                mx.nexum.app.core.ui.NexumSecondaryCompactButton(text = "Ampliar", icon = TablerIcons.ArrowsMaximize, onClick = onExpand)
             }
             Spacer(modifier = Modifier.height(12.dp))
 
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(160.dp)
-                    .clickable { onExpand() },
-                horizontalArrangement = Arrangement.SpaceEvenly,
+                    .height(170.dp)
+                    .clickable { onExpand() }
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.Bottom
             ) {
-                categories.take(6).forEach { cat ->
+                categories.forEach { cat ->
                     val amt = cat.amount.toBigDecimalOrNull()
                     val heightRatio = if (amt != null && maxAmount.signum() > 0 && amt.signum() > 0) amt.divide(maxAmount, 6, java.math.RoundingMode.HALF_UP).toFloat().coerceIn(0f, 1f) else 0f
 
@@ -244,23 +253,25 @@ private fun CategoryBarChartCard(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom,
                         modifier = Modifier
-                            .weight(1f)
+                            .width(84.dp)
                             .fillMaxHeight()
                     ) {
                         // Concept Name & Amount on Top
                         Text(
-                            text = CategoryLabelFormatter.format(cat.categoryId).take(6),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                            text = CategoryLabelFormatter.format(cat.categoryId),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
+                            maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = moneyOrRaw(cat.amount),
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
-                            overflow = TextOverflow.Clip
+                            softWrap = false,
+                            overflow = TextOverflow.Visible
                         )
                         Spacer(modifier = Modifier.height(4.dp))
 
@@ -594,7 +605,8 @@ private fun SavingsStreakBlock(state: AnalyticsUiState) {
                 state.streakError != null -> Text("No se pudo consultar tu racha: ${state.streakError}", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 streak == null -> Text("Sin información de racha.", style = MaterialTheme.typography.bodySmall)
                 else -> Text(
-                    "${streak.days} días consecutivos · al ${streak.asOfDate} (${streak.timezone})",
+                    (if (streak.days == 1) "1 día consecutivo" else "${streak.days} días consecutivos") +
+                        " · al " + mx.nexum.app.core.ui.DateFormats.formatCalendarDate(streak.asOfDate),
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

@@ -59,11 +59,62 @@ class PeriodForecastEngineTest {
         assertTrue(after.commitments.single().isPaid)
     }
 
-    @Test fun salaryRegisteredIsNotDuplicatedButExtraIncomeCounts() {
+    @Test fun everyRegisteredIncomeIsAdditional_noHeuristicByAmount() {
+        // Limitación contractual: E027 no distingue el salario; un ingreso igual al habitual se suma como adicional.
         val movs = listOf(mov("i1", "income", "20000.00", "2026-12-01"), mov("i2", "income", "1200.00", "2026-12-04"))
         val f = PeriodForecastEngine.compute(dec, zone, "20000.00", "monthly", emptyList(), movs)
-        assertEquals(BigDecimal("1200.00"), f.extraIncome)
-        assertEquals(BigDecimal("21200.00"), f.estimatedAvailable)
+        assertEquals(BigDecimal("21200.00"), f.extraIncome)
+        assertEquals(BigDecimal("41200.00"), f.estimatedAvailable)
+    }
+
+    @Test fun salaryWithoutMovementsIsTheBaseOfThePeriod() {
+        val f = PeriodForecastEngine.compute(dec, zone, "20000.00", "monthly", emptyList(), emptyList())
+        assertEquals(BigDecimal("20000.00"), f.estimatedAvailable)
+    }
+
+    @Test fun referenceScenario_pendingThenPaidFixedKeepsAvailableAndNextMonthIsFourteenThousand() {
+        val fixed = listOf(rule("fx", "6000.00", "monthly", "2026-12-10"))
+        val base = listOf(
+            mov("i2", "income", "2000.00", "2026-12-03"),
+            mov("e1", "expense", "500.00", "2026-12-04"),
+            mov("s1", "saving", "1000.00", "2026-12-05")
+        )
+        val pending = PeriodForecastEngine.compute(dec, zone, "20000.00", "monthly", fixed, base)
+        assertEquals(BigDecimal("14500.00"), pending.estimatedAvailable)
+        assertEquals(BigDecimal("6000.00"), pending.pendingFixed)
+
+        val paidMovement = mov("p1", "expense", "6000.00", "2026-12-10", rule = "fx")
+        val paid = PeriodForecastEngine.compute(dec, zone, "20000.00", "monthly", fixed, base + paidMovement)
+        assertEquals(BigDecimal("14500.00"), paid.estimatedAvailable) // sin doble descuento
+        assertEquals(BigDecimal("0.00").compareTo(paid.pendingFixed!!), 0)
+        assertEquals(BigDecimal("6000.00"), paid.paidFixed)
+
+        val next = PeriodForecastEngine.compute(java.time.YearMonth.of(2027, 1), zone, "20000.00", "monthly", fixed, emptyList())
+        assertEquals(BigDecimal("14000.00"), next.estimatedAvailable) // gasto variable y ahorro no se trasladan
+    }
+
+    @Test fun contributionCountsOnceAndReversalRestoresAvailable() {
+        val withContribution = listOf(mov("s1", "saving", "1000.00", "2026-12-05"))
+        assertEquals(BigDecimal("19000.00"), PeriodForecastEngine.compute(dec, zone, "20000.00", "monthly", emptyList(), withContribution).estimatedAvailable)
+        // Tras E047 el movimiento efectivo desaparece (o se compensa): el disponible vuelve a la base.
+        assertEquals(BigDecimal("20000.00"), PeriodForecastEngine.compute(dec, zone, "20000.00", "monthly", emptyList(), emptyList()).estimatedAvailable)
+    }
+
+    @Test fun variableExpenseAndAdditionalIncomeMoveAvailableInOppositeDirections() {
+        val e = PeriodForecastEngine.compute(dec, zone, "1000.00", "monthly", emptyList(), listOf(mov("e1", "expense", "100.00", "2026-12-02")))
+        val i = PeriodForecastEngine.compute(dec, zone, "1000.00", "monthly", emptyList(), listOf(mov("i1", "income", "250.00", "2026-12-02")))
+        assertEquals(BigDecimal("900.00"), e.estimatedAvailable)
+        assertEquals(BigDecimal("1250.00"), i.estimatedAvailable)
+    }
+
+    @Test fun nonMonthlyFrequenciesCountEveryOccurrenceInThePeriod() {
+        val weekly = listOf(rule("w", "100.00", "weekly", "2026-12-01"))
+        val quarterly = listOf(rule("q", "900.00", "quarterly", "2026-10-15"))
+        // 1, 8, 15, 22, 29 de diciembre = 5 vencimientos
+        assertEquals(BigDecimal("500.00"), PeriodForecastEngine.compute(dec, zone, "1000.00", "monthly", weekly, emptyList()).pendingFixed)
+        assertEquals(BigDecimal("900.00"), PeriodForecastEngine.compute(java.time.YearMonth.of(2027, 1), zone, "1000.00", "monthly", quarterly, emptyList()).pendingFixed)
+        // En diciembre (fuera del ciclo trimestral oct/ene) no vence nada.
+        assertEquals(0, BigDecimal.ZERO.compareTo(PeriodForecastEngine.compute(dec, zone, "1000.00", "monthly", quarterly, emptyList()).pendingFixed!!))
     }
 
     @Test fun otherExpensesSavingsAndIgnoredInactiveRules() {
