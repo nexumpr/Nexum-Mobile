@@ -130,6 +130,7 @@ jobs:
           BT=/tmp/bundletool.jar
           curl -sSL -o "$BT" https://github.com/google/bundletool/releases/download/1.17.2/bundletool-all-1.17.2.jar
           echo "2d4ad908faea64047c1cc9cb747e6aa667c6ab192e09607bd16b67246a8cd6ae  $BT" | sha256sum -c -
+          (cd scripts && python3 -m unittest test_verify_aab)
           AAB=$(ls app/build/outputs/bundle/release/*.aab)
           test "$(echo "$AAB" | wc -l)" = "1"
           python3 scripts/verify_aab.py "$AAB" app/google-services.json "$BT" 1.1.2 app/build/reports/sbom-release.json             "$ANDROID_KEY_ALIAS" app/upload-key.jks "$ANDROID_KEYSTORE_PASSWORD"
